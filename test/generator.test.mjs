@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { DIMENSIONS, TONE_DIMENSIONS, generateQuestion, normalizeTopic, parseQuestion, resolveModelRoute, validateQuestion } from '../lib/generator.js'
+import { DIMENSIONS, TONE_DIMENSIONS, generateQuestion, normalizeExcerptReview, normalizeTopic, parseQuestion, resolveModelRoute, validateQuestion } from '../lib/generator.js'
 
 const sample = {
   title: '两位助手的开场',
@@ -86,10 +86,28 @@ test('selected text and feedback go to the model as review data, without surroun
   assert.equal(input.selectedExcerpt, excerpt)
   assert.equal(input.feedback, feedback)
   assert.equal(Object.hasOwn(input, 'situation'), false)
+  assert.equal(Object.hasOwn(input, 'conversationContext'), false)
   assert.equal(input.allowedDimensions.includes('ideas'), false)
   assert.deepEqual(question.suggestedPersonaIds, ['execution'])
   assert.deepEqual(input.availablePersonas.map((persona) => persona.id), ['execution'])
   assert.match(request.system, /供分析的材料/)
+})
+
+test('reviewed conversation reaches the model as bounded excerpt context', async () => {
+  let request
+  const excerpt = '周末两天就能做出能用的第一版。'
+  const conversation = '用户：我在考虑要不要做一个记录常去自习地点的小项目。'
+  const review = normalizeExcerptReview({ excerpt, conversation: '  ' + conversation + '\n' })
+  await generateQuestion({
+    llm: fakeLlm(JSON.stringify(sample), (value) => { request = value }),
+    route: { provider: 'fake', model: 'fake-model' },
+    review,
+  })
+  const input = JSON.parse(request.messages[0].content[0].text)
+  assert.equal(input.selectedExcerpt, excerpt)
+  assert.equal(input.conversationContext, conversation)
+  assert.equal(Object.hasOwn(input, 'situation'), false)
+  assert.throws(() => normalizeExcerptReview({ excerpt, conversation: '字'.repeat(1001) }), /太长/)
 })
 
 test('resolves a configured model before the current DSH default', () => {

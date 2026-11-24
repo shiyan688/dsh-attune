@@ -80,7 +80,7 @@ test('opted-in page checks one nonblocking recommendation on opening', async () 
 
 function mountInteractive({
   initialState, initialTests, generatedTest, openInitially = true, touch = false, selection = null,
-  baseURI = 'https://example.test/ui/', desktop,
+  baseURI = 'https://example.test/ui/', desktop, exportPreview,
 }) {
   let client
   const registered = new Map()
@@ -125,6 +125,7 @@ function mountInteractive({
     fetch: async (url, options) => {
       requested.push({ url: String(url), body: options?.body ? JSON.parse(options.body) : null })
       if (desktop && new URL(url).pathname.startsWith('/api/attune/desktop')) return desktop(new URL(url), options)
+      if (exportPreview && url.endsWith('/export')) return Response.json(exportPreview)
       const result = url.endsWith('/tests') ? tests : url.endsWith('/generate') ? { test: generatedTest } : initialState
       if (url.endsWith('/generate')) tests = [...tests, generatedTest]
       return { ok: true, json: async () => result }
@@ -157,8 +158,34 @@ function mountInteractive({
   const unmount = () => {
     for (const hooks of instances.values()) for (const hook of hooks) hook?.cleanup?.()
   }
-  return { renderWorkbench, find, requested, documentListeners, unmount }
+  return { renderWorkbench, render, find, requested, documentListeners, unmount }
 }
+
+test('the notebook exports only checked rules and invalidates a preview when the format changes', async (t) => {
+  const rules = [
+    { id: 'first', text: 'Start with the conclusion' },
+    { id: 'second', text: 'Ask what could break', personaIds: ['review'] },
+    { id: 'tone', topic: 'tone', text: 'A quiz reminder' },
+  ]
+  const exportPreview = { fileName: 'AGENTS.md', path: 'AGENTS.md', markdown: '- Start with the conclusion\n' }
+  const { renderWorkbench, render, find, requested, unmount } = mountInteractive({
+    initialTests: [], initialState: { rules, proposals: [], personas: [{ id: 'review', name: 'Code review' }] }, exportPreview,
+  })
+  t.after(unmount)
+  await new Promise((resolve) => setImmediate(resolve))
+  find(renderWorkbench(), (node) => node.props?.role === 'tab' && node.props.children[0] === 'memory').props.onClick()
+  const feature = find(renderWorkbench(), (node) => node.props?.rules === rules && typeof node.type === 'function')
+  const renderExport = () => render(feature, 'export')
+  const button = () => find(renderExport(), (node) => node.props?.children?.[0] === 'exportPreview' && node.props?.onClick)
+  assert.equal(button().props.disabled, true)
+  find(renderExport(), (node) => node.type === 'input' && node.props.type === 'checkbox').props.onChange({ target: { checked: true } })
+  await button().props.onClick()
+  assert.deepEqual(requested.find(({ url }) => url.endsWith('/export')).body.ruleIds, ['first'])
+  assert.equal(find(renderExport(), (node) => node.type === 'textarea' && node.props.readOnly).props.value, exportPreview.markdown)
+  find(renderExport(), (node) => node.type === 'select').props.onChange({ target: { value: 'skill' } })
+  assert.equal(find(renderExport(), (node) => node.type === 'textarea' && node.props.readOnly), null)
+  assert.equal(button().props.disabled, true)
+})
 
 test('enabled native pet reopens the quiz in the existing Desktop window', async (t) => {
   let notify
@@ -190,32 +217,40 @@ test('enabled native pet reopens the quiz in the existing Desktop window', async
   assert.ok(find(reopened, (node) => node.props?.role === 'tab' && node.props['aria-selected'] && node.props.children[0] === 'play'))
 })
 
-test('desktop and touch selections open an editable excerpt and only send it on Generate', async () => {
-  for (const touch of [false, true]) {
+test('mouse drag, keyboard selection and touch reveal the independent quiz action before generating', async () => {
+  for (const action of ['mouse-drag', 'keyboard', 'touch']) {
+    const touch = action === 'touch'
     const original = '我想聊一个点子。\n助手马上开始列排期。'
-    const surface = { contains: () => true }
-    const target = { nodeType: 1, closest: (selector) => selector.includes('data-chat-flow') ? surface : null }
+    const surface = {}
+    const target = { nodeType: 1, isConnected: true, closest: (selector) => selector.includes('data-chat-flow') ? surface : null }
     const rect = { left: 20, right: 160, top: 40, bottom: 70 }
     const selection = {
-      isCollapsed: false, rangeCount: 1, toString: () => original, removeAllRanges() {},
-      getRangeAt: () => ({ startContainer: target, endContainer: target, getBoundingClientRect: () => rect, getClientRects: () => [rect] }),
+      isCollapsed: true, rangeCount: 1, toString: () => original, removeAllRanges() { this.isCollapsed = true },
+      getRangeAt: () => ({ startContainer: target, endContainer: target, getClientRects: () => [rect] }),
     }
     const { renderWorkbench, find, requested, documentListeners } = mountInteractive({
       initialState: { rules: [], proposals: [], settings: { invitationsEnabled: true } },
       initialTests: [], generatedTest: { id: 'excerpt-1', dimension: 'ideas', title: '先聊什么', options: [] },
       openInitially: false, touch, selection,
     })
-    if (touch) {
-      documentListeners.get('selectionchange')()
-    } else {
-      let intercepted = false
-      const event = { target, clientX: 30, clientY: 50, pointerType: 'mouse', preventDefault: () => { intercepted = true } }
-      documentListeners.get('contextmenu')({ ...event, clientX: 200 })
-      assert.equal(intercepted, false)
-      documentListeners.get('contextmenu')(event)
-      assert.equal(intercepted, true)
+    const button = () => find(renderWorkbench(), (node) => node.props?.className === 'at-selection-action')
+    assert.equal(documentListeners.has('contextmenu'), false)
+    documentListeners.get('selectionchange')()
+    assert.equal(button(), null)
+    if (action === 'mouse-drag') documentListeners.get('pointerdown')({ target, button: 0, pointerType: 'mouse' })
+    selection.isCollapsed = false
+    documentListeners.get('selectionchange')()
+    if (action === 'mouse-drag') {
+      assert.equal(button(), null)
+      documentListeners.get('pointerup')()
     }
-    find(renderWorkbench(), (node) => node.props?.className === 'at-selection-action').props.onClick()
+    assert.equal(button().props.children[0], 'excerptAction')
+    if (touch) assert.ok(button().props.style.bottom)
+    else assert.equal(button().props.style.top, rect.bottom + 8)
+    documentListeners.get('keydown')({ key: 'Escape' })
+    assert.equal(button(), null)
+    documentListeners.get('selectionchange')()
+    button().props.onClick()
     renderWorkbench()
     await new Promise((resolve) => setImmediate(resolve))
     const draft = renderWorkbench()

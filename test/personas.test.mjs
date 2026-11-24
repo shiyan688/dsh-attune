@@ -32,6 +32,8 @@ async function candidate(engine, optionId) {
 
 test('excerpt preferences require chosen scopes, share one rule and replace only overlapping memberships', async (t) => {
   const engine = await fixture(t)
+  const toggled = await executeAttuneCommand(engine, 'persona-auto route off')
+  assert.match(toggled, /route\)\s*：关闭/)
   const suggestion = await candidate(engine, 'a')
   assert.deepEqual(suggestion.suggestedPersonaIds, ['ideas', 'review'])
   await assert.rejects(engine.decide({ proposalId: suggestion.id, action: 'remember' }), /确认/)
@@ -52,6 +54,27 @@ test('excerpt preferences require chosen scopes, share one rule and replace only
   assert.match(engine.promptFor({ personaId: 'review' }), /具体步骤/)
   assert.doesNotMatch(engine.promptFor({ personaId: 'review' }), /最想尝试/)
   assert.equal((await engine.getState()).answersCount, 2)
+})
+
+test('a confirmed preference uses the suggested scopes by default and checks stale destinations and replacements', async (t) => {
+  const engine = await fixture(t)
+  const suggestion = await candidate(engine, 'a')
+  assert.equal((await engine.getState()).rules.length, 0)
+  await engine.mutatePersona({ action: 'pause', personaId: 'review' })
+  await assert.rejects(engine.decide({
+    proposalId: suggestion.id, action: 'remember', expectedPersonaIds: ['ideas', 'review'],
+  }), /人格已变化/)
+  await engine.mutatePersona({ action: 'resume', personaId: 'review' })
+  await executeAttuneCommand(engine, `remember ${suggestion.id}`)
+  const [saved] = (await engine.getState()).rules
+  assert.deepEqual(saved.personaIds, ['ideas', 'review'])
+  const opposite = await candidate(engine, 'b')
+  await assert.rejects(engine.decide({ proposalId: opposite.id, action: 'remember' }), /确认替换/)
+  await engine.decide({
+    proposalId: opposite.id, action: 'remember',
+    expectedPersonaIds: ['ideas', 'review'], replaceRuleIds: [saved.id],
+  })
+  assert.match(engine.promptFor({ personaId: 'ideas' }), /具体步骤/)
 })
 
 test('default and scoped preferences can differ, and removing a persona preserves shared rules', async (t) => {

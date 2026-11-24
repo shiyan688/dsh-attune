@@ -27,7 +27,7 @@
 可在 DeepSeek Harness Desktop 的插件管理页安装或升级。使用命令行时，完全退出 Desktop，使用它随附的 `dsh` 命令，将插件装到 Desktop profile。
 
 ~~~powershell
-dsh plugin --profile desktop add dsh-attune@0.4.0
+dsh plugin --profile desktop add dsh-attune@0.5.0
 ~~~
 
 重新打开 DeepSeek Harness Desktop 即可使用。Web 和移动端可以从各自的会话界面打开默契小屋。

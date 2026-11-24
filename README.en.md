@@ -6,6 +6,12 @@
 
 Open Attune from the DeepSeek Harness sidebar or from its Windows desktop pet's right-click menu. The model you have configured in DSH makes up a question for the moment. You choose an answer, edit what Attune thinks it learned, and decide whether to save it. Saved preferences can guide future replies, and you can correct or remove them in **My preferences**.
 
+## 0.5.0 · Selection quizzes and persona automation
+
+- Highlight text in a chat or document preview to make a quiz. Review and edit the selection and nearby messages before generating.
+- Save a confirmed preference to the suggested personas. Creation, retirement, and assignment each have a switch, and retired personas can be restored.
+- Export selected confirmed preferences to `AGENTS.md` or `SKILL.md`.
+
 ## Windows desktop pet
 
 The pet floats on the Windows desktop and can be dragged out of the way. Double-click it to return to DeepSeek Harness. Right-click to check your DeepSeek balance, take a quiz, check for plugin updates, or toggle occasional speech bubbles. The price badge compares DeepSeek Flash output rates in CNY and highlights the active Beijing-time period. [Desktop pet guide](docs/desktop-companion.md)
@@ -28,7 +34,7 @@ Some quizzes simply ask whether you want the conclusion up front or the reasonin
 Install [dsh-attune from npm](https://www.npmjs.com/package/dsh-attune) on the host that runs your DSH session, then restart that host. The package targets the DSH plugin API from 0.2.1-rc.1 through 0.2.x. For the Web profile, run:
 
 ```sh
-dsh plugin --profile web add dsh-attune@0.4.0
+dsh plugin --profile web add dsh-attune@0.5.0
 ```
 
 - **Official Desktop** has its own plugin manager and `desktop` profile. Use the in-app manager or the `dsh` command supplied by Desktop.
@@ -43,8 +49,8 @@ Generating a quiz uses your configured model's quota. You can choose a separate 
 
 ### Make a quiz from something DSH said
 
-1. Highlight the relevant lines in a DSH chat or a document preview with selectable text. Right-click and choose **Make a quiz from this selection**. On mobile Web, long-press to select the text and tap the action on the page. You can also open Attune and choose **Make a quiz from pasted text**.
-2. Review the excerpt before sending it to the model. Optionally explain what felt off, such as “I was still exploring the idea when it started giving me a schedule.”
+1. Highlight the relevant lines in a DSH chat or document preview, then click **Make a quiz from this selection** beside the highlighted text. On mobile Web, long-press to select the text and tap the button at the bottom. You can also open Attune and choose **Make a quiz from pasted text**.
+2. Review and edit the excerpt and up to three messages from the current conversation. Selecting an older reply brings in that reply and nearby earlier messages. You can also explain what felt off, such as “I was still exploring the idea when it started giving me a schedule.”
 3. Choose **Generate a question**, pick the answer that fits, and edit the proposed preference if needed. Choose which personas should use it, then select **Remember this**.
 4. To explore a different aspect of the same exchange, choose **Another question from this excerpt**. A set has up to three questions, each covering a different preference.
 
@@ -54,7 +60,18 @@ Whenever you want to start from scratch, open **Attune → Try a test** and desc
 
 The built-in personas cover brainstorming (`ideas`), carrying out a plan (`execution`), reviewing work (`review`), and talking through how you feel. DSH uses the current message and a short stretch of recent chat to choose a persona for the turn. General preferences also apply when the situation is unclear, the routing request times out, or the model is unavailable. Your explicit instructions for the current turn take priority.
 
-A quiz suggests a scope, which you can change before saving. Choose one or more personas, or choose **General preferences** to use the rule across situations. When both apply, a persona-specific preference takes priority over a general one of the same kind. A rule shared by multiple personas has one editable entry in **My preferences**. If a persona already has a preference of the same kind, the confirmation screen shows which rules the new choice affects.
+A quiz suggests where a preference belongs. By default, **Remember this** saves it to the suggested personas. You can pick one or more personas yourself, or choose **General preferences** to use the rule across situations. When both apply, a persona-specific preference takes priority over a general one of the same kind. The confirmation screen shows which rules an update affects.
+
+Under **Personas → Persona automation**, you can toggle automatic creation, retirement, and assignment independently. All three are on by default. After you confirm preferences from at least three separate excerpts, Attune can create a persona for a recurring situation. Automatic adjustments respect scopes you picked yourself. A redundant persona can retire once another covers its preferences. **Resume** restores it along with its existing rules and evidence. More involved changes stay available as suggestions for review.
+
+### Export collaboration rules
+
+Open **Our preference notebook → Export collaboration rules**, choose a format, and select the confirmed preferences you want to share. Review the Markdown preview before copying or downloading the file.
+
+- **AGENTS.md** keeps general preferences and situation-specific guidance under separate headings. Merge what you want to share into the project's existing instructions when it already has an `AGENTS.md`.
+- **SKILL.md** packages rules for one situation. Choose the situation, name the skill directory, and describe when to use it. Save the download at the suggested path, such as `.agents/skills/code-review/SKILL.md`.
+
+The export contains the selected rule text and the situations where it applies. [AGENTS.md](https://agents.md/) · [Agent Skills specification](https://agentskills.io/specification)
 
 Open **Personas** to create, edit, pause, or resume a persona. The delete screen distinguishes preferences used only by that persona from preferences shared with others. You can move exclusive preferences to General or delete them with the persona. After you confirm preferences from at least three separate excerpts, Attune can suggest creating, splitting, or merging personas. The suggestion lists its reasons and the affected rules for you to review.
 
@@ -79,7 +96,11 @@ On a client that exposes host commands, use `/attune` in chat.
 | `/attune reject <proposalId>` | Dismiss a proposed preference. |
 | `/attune list` | List saved and pending preferences. |
 | `/attune personas` | List persona IDs and their situations. |
+| `/attune personas resume <personaId>` | Restore a paused or retired persona. |
+| `/attune persona-auto [create\|retire\|route on\|off]` | View or change the three persona automation settings. |
 | `/attune scope <ruleId> <personaIds>` | Change where a saved preference applies. |
+| `/attune export agents <ruleIds>` | Preview `AGENTS.md` for the selected comma-separated rule IDs. |
+| `/attune export skill <personaId> <directory> <ruleIds>` | Preview a task-specific `SKILL.md`. |
 | `/attune persona-review` | Review suggestions about creating, splitting, or merging personas. |
 | `/attune correct <ruleId> <new text>` | Edit a saved preference. |
 | `/attune delete <ruleId> [forget]` | Delete a preference. Add `forget` to remove its supporting answer too. |
@@ -101,14 +122,16 @@ See [DSH Go and other mobile clients](docs/dsh-go.en.md) for the client-specific
 
 ### Test with the official DeepSeek API
 
-In the documented 0.1.0 test, Linux DSH Web 0.2.2-rc.1 ran on an H100 server and made requests to the official DeepSeek API using `deepseek-flash`. Three test situations generated two-choice quizzes in 1.9, 2.2, and 2.7 seconds.
+The 0.5.0 test ran DSH Web 0.2.2-rc.5 on an H100 server with the official DeepSeek `deepseek-flash` API. After a generic reply about a weekend prototype was selected, the model drew on the conversation about finding study seats and tracking opening hours. It generated a two-choice quiz in about three seconds. **Remember this** assigned the preference to the brainstorming persona. A follow-up brainstorming turn used it, and switching to review in the same conversation used the review persona.
+
+The earlier 0.1.0 test used DSH Web 0.2.2-rc.1 on an H100 server with the official API. Three test situations generated two-choice quizzes in 1.9, 2.2, and 2.7 seconds.
 
 The requests showed the preference entering the next conversation only after it was confirmed. A correction changed the assistant's opening and prompted it to give a concrete example. Deleting the rule with **Also forget the answer that supported this rule** removed the rule and its source answer from the archive. The test also checked duplicate answers, rejected proposals, and the recommendation cooldown.
 
 ## Data and removal
 
 - Quizzes, answers, proposed preferences, and confirmed rules are stored on the DSH host. The default file is `$DSH_HOME/storages/dsh-attune/state.json` or `~/.dsh/storages/dsh-attune/state.json` when `DSH_HOME` is unset. If you set `dataDir`, look for `state.json` in that directory.
-- Attune sends an excerpt and optional feedback to the configured model when you generate the quiz. The archive stores the generated quiz and its learning evidence. For ordinary chats, Attune adds up to eight applicable confirmed rules within a 900-character context budget.
+- Attune sends the reviewed excerpt, conversation context, and optional feedback to the configured model when you generate the quiz. The archive stores the generated quiz and its learning evidence. For ordinary chats, Attune adds up to eight applicable confirmed rules within a 900-character context budget.
 - Clients connected to one host share that host's profile data. A local phone engine and a separate computer host each have their own archive. Attune is designed for one user per host.
 
 To uninstall from Web, run the following command on the host and restart DSH.

@@ -56,10 +56,11 @@ test('generated question, confirm, correct, delete and forget form a complete lo
   assert.equal(duplicate.proposal, null)
 }))
 
-test('excerpt quizzes reject repeated dimensions and never store the source excerpt', async () => fixture(async (engine, dir) => {
+test('excerpt quizzes reject repeated dimensions and do not store the source material', async () => fixture(async (engine, dir) => {
   const excerpt = '选段里的独有文字：在讨论新点子时，助手把话题带到了实施计划。'
   const feedback = '还没有把我的想法听完整。'
-  const { test: question } = await engine.generateTest({ review: { excerpt, feedback } })
+  const conversation = '对话里的独有文字：我想先聊自习地点难找的原因。'
+  const { test: question } = await engine.generateTest({ review: { excerpt, conversation, feedback } })
   await assert.rejects(engine.generateTest({ review: { excerpt, feedback, usedDimensions: [question.dimension] } }), /维度重复/)
   await assert.rejects(engine.generateTest({ review: { excerpt: '字'.repeat(3001) } }), /太长/)
   assert.equal(engine.listTests().length, 1)
@@ -69,6 +70,7 @@ test('excerpt quizzes reject repeated dimensions and never store the source exce
   assert.match(engine.promptFor(), /conclusion/)
   const saved = await readFile(join(dir, 'state.json'), 'utf8')
   assert.equal(saved.includes(excerpt), false)
+  assert.equal(saved.includes(conversation), false)
   assert.equal(saved.includes(feedback), false)
 }))
 

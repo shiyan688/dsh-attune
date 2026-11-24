@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { setTimeout as wait } from 'node:timers/promises'
 import test from 'node:test'
 import { createAttuneEngine } from '../lib/core.js'
 
@@ -25,7 +24,7 @@ async function setup(t, options, state = null) {
   return createAttuneEngine({ filePath, ...options })
 }
 
-test('automatic review counts independent excerpts and leaves a creation proposal for explicit confirmation', async (t) => {
+test('repeated independent excerpts automatically create a persona and move automatically assigned preferences', async (t) => {
   let calls = 0
   const engine = await setup(t, {
     generateQuestion: async () => ({
@@ -45,26 +44,70 @@ test('automatic review counts independent excerpts and leaves a creation proposa
   const remember = async (groupId) => {
     const { test: question } = await engine.generateTest({ review: { excerpt: '我希望先模拟口语对话。', groupId } })
     const { proposal } = await engine.answer({ testId: question.id, optionId: 'a' })
-    await engine.decide({ proposalId: proposal.id, action: 'remember', personaIds: ['general'] })
+    await engine.decide({ proposalId: proposal.id, action: 'remember' })
+    return engine.checkPersonaReview()
   }
   for (let i = 0; i < 3; i++) await remember('same-excerpt-group')
   assert.equal((await engine.checkPersonaReview()).status, 'more-feedback')
   assert.equal(calls, 0)
   await remember('second-excerpt-group')
-  await remember('third-excerpt-group')
-  const deadline = Date.now() + 2000
-  let after
-  do {
-    after = await engine.getState()
-    if (!after.personaSuggestion) await wait(15)
-  } while (!after.personaSuggestion && Date.now() < deadline)
-  const suggestion = after.personaSuggestion
-  assert.ok(suggestion)
+  const result = await remember('third-excerpt-group')
+  const after = await engine.getState()
   assert.equal(calls, 1)
-  assert.ok(!after.personas.some((item) => item.name === profile.name))
-  assert.deepEqual(after.rules[0].personaIds, ['general'])
-  const result = await engine.decidePersonaReview({ suggestionId: suggestion.id, action: 'apply' })
-  assert.deepEqual((await engine.getState()).rules[0].personaIds, [result.personaId])
+  assert.equal(result.status, 'applied')
+  assert.equal(after.personaSuggestion, null)
+  assert.equal(after.personas.find((item) => item.id === result.personaId).autoCreated, true)
+  assert.deepEqual(after.rules[0].personaIds, [result.personaId])
+})
+
+test('disabling creation during model review keeps the plan for manual confirmation', async (t) => {
+  const started = Promise.withResolvers()
+  const pending = Promise.withResolvers()
+  const engine = await setup(t, {
+    recommendPersonas: async () => { started.resolve(); return pending.promise },
+  }, {
+    personas: [persona('old')], answers: [source('a', 'group-1'), source('b', 'group-2'), source('c', 'group-3')],
+    rules: [rule('general-rule', 'opening', ['general'], ['a', 'b', 'c'])],
+  })
+  assert.deepEqual((await engine.getState()).settings.personaAutomation, { create: true, retire: true, route: true })
+  const reviewed = engine.checkPersonaReview()
+  await started.promise
+  const { settings } = await engine.setPersonaAutomation({ feature: 'create', enabled: false })
+  assert.deepEqual(settings.personaAutomation, { create: false, retire: true, route: true })
+  pending.resolve({
+    action: 'create', reason: '练习时适合先进入角色。', profile,
+    moveRuleIds: ['general-rule'], evidenceRuleIds: ['general-rule'],
+  })
+  const { suggestion } = await reviewed
+  assert.ok(suggestion)
+  assert.equal((await engine.getState()).personas.length, 1)
+  const applied = await engine.decidePersonaReview({ suggestionId: suggestion.id, action: 'apply' })
+  assert.deepEqual((await engine.getState()).rules[0].personaIds, [applied.personaId])
+})
+
+test('creation leaves explicitly chosen scopes and respects the routing switch', async (t) => {
+  for (const enabled of [true, false]) {
+    await t.test(enabled ? 'routing enabled' : 'routing disabled', async (subtest) => {
+      const engine = await setup(subtest, {
+        recommendPersonas: async () => ({
+          action: 'create', reason: '多段反馈都适合单独做口语练习。', profile,
+          moveRuleIds: ['manual', 'automatic'], evidenceRuleIds: ['manual', 'automatic'],
+        }),
+      }, {
+        personas: [], answers: [source('a', 'group-1'), source('b', 'group-2'), source('c', 'group-3')],
+        rules: [
+          rule('manual', 'opening', ['general'], ['a']),
+          { ...rule('automatic', 'feedback', ['general'], ['b', 'c']), autoRouted: true },
+        ],
+      })
+      await engine.setPersonaAutomation({ feature: 'route', enabled })
+      const result = await engine.checkPersonaReview()
+      assert.equal(result.status, 'applied')
+      const state = await engine.getState()
+      assert.equal(state.personas[0].name, profile.name)
+      assert.deepEqual(state.rules.map((item) => item.personaIds), [['general'], [enabled ? result.personaId : 'general']])
+    })
+  }
 })
 
 test('split moves only the chosen membership; a rule edit invalidates an old suggestion', async (t) => {
@@ -108,4 +151,51 @@ test('merge rejects contradictory rules and consolidates identical rules without
   assert.equal(state.rules.length, 1)
   assert.deepEqual(state.rules[0].personaIds, ['shared', 'target'])
   assert.equal(state.rules[0].evidence.length, 3)
+})
+
+test('covered duplicate personas retire without rewriting rules and can be restored', async (t) => {
+  const engine = await setup(t, {
+    recommendPersonas: async () => ({
+      action: 'merge', sourceId: 'source', targetId: 'target', reason: '同一种回应方式。',
+      evidenceRuleIds: ['left', 'right'],
+    }),
+  }, {
+    personas: [persona('source'), persona('target'), persona('shared')],
+    answers: [source('a', 'group-1'), source('b', 'group-2'), source('c', 'group-3')],
+    rules: [rule('left', 'opening', ['source', 'shared'], ['a', 'b']), rule('right', 'opening', ['target'], ['c'])],
+  })
+  const before = await engine.getState()
+  const applied = await engine.checkPersonaReview()
+  assert.equal(applied.action, 'retire')
+  const after = await engine.getState()
+  assert.equal(after.personas[0].paused, true)
+  assert.equal(after.personas[0].retiredReason, '同一种回应方式。')
+  assert.deepEqual(after.rules, before.rules)
+  assert.equal(engine.promptFor({ personaId: 'source' }), '')
+  assert.match(engine.promptFor({ personaId: 'target' }), /先进入练习角色/)
+  await engine.mutatePersona({ action: 'resume', personaId: 'source' })
+  const restored = (await engine.getState()).personas[0]
+  assert.equal(restored.paused, false)
+  assert.equal(restored.retiredReason, undefined)
+  assert.equal(restored.retirementProtected, true)
+  assert.match(engine.promptFor({ personaId: 'source' }), /先进入练习角色/)
+})
+
+test('a merge that would strand a unique preference stays a suggestion', async (t) => {
+  const engine = await setup(t, {
+    recommendPersonas: async () => ({
+      action: 'merge', sourceId: 'source', targetId: 'target', reason: '两个情景可以手动合并。',
+      evidenceRuleIds: ['left', 'right'],
+    }),
+  }, {
+    personas: [persona('source'), persona('target')],
+    answers: [source('a', 'group-1'), source('b', 'group-2'), source('c', 'group-3')],
+    rules: [
+      rule('left', 'opening', ['source'], ['a', 'b']), rule('right', 'opening', ['target'], ['c']),
+      rule('unique', 'feedback', ['source'], [], '先聊练习中最难的一句。'),
+    ],
+  })
+  const { suggestion } = await engine.checkPersonaReview()
+  assert.equal(suggestion.action, 'merge')
+  assert.equal((await engine.getState()).personas[0].paused, false)
 })

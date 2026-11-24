@@ -127,6 +127,38 @@ test('native persona rows confirm a single preference for multiple personas', as
   dispose()
 })
 
+test('native persona automation settings update the one-tap save behavior', async () => {
+  let panel
+  let accepted
+  const automation = { create: true, retire: true, route: true }
+  const proposal = { id: 'p', status: 'pending', text: '先聊想法再排期。', suggestedPersonaIds: ['ideas'] }
+  registerDshGo({ inject: (_names, callback) => callback({
+    dshGo: { panel: (_id, definition) => { panel = definition } },
+  }) }, {
+    getState: async () => ({
+      proposals: accepted ? [] : [proposal], personas: [{ id: 'ideas', name: '点子搭子' }],
+      settings: { personaAutomation: { ...automation } },
+    }),
+    listTests: () => [],
+    setPersonaAutomation: async ({ feature, enabled }) => { automation[feature] = enabled },
+    decide: async (value) => { accepted = value },
+  })
+  const scope = { sessionId: 'automation' }
+  let data
+  const dispose = panel.data(scope, (value) => { data = value }, { locale: 'zh' })
+  await new Promise((resolve) => setImmediate(resolve))
+  const toggle = () => data.automationRows.find((row) => row.action?.args.feature === 'route').action
+  assert.equal(toggle().args.enabled, false)
+  await panel.actions[toggle().id](scope, { locale: 'zh', value: toggle().args })
+  assert.match((await panel.actions.remember(scope, { locale: 'zh' })).toast, /请选择人格/)
+  assert.equal(accepted, undefined)
+  await panel.actions[toggle().id](scope, { locale: 'zh', value: toggle().args })
+  await panel.actions.remember(scope, { locale: 'zh' })
+  assert.deepEqual(accepted.expectedPersonaIds, ['ideas'])
+  assert.equal(accepted.personaIds, undefined)
+  dispose()
+})
+
 test('native generation failure remains visible in panel', async () => {
   let panel
   const engine = {

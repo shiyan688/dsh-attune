@@ -85,6 +85,26 @@ test('review requests through Web and slash command pass only the supplied excer
   assert.deepEqual(calls[1].review, { excerpt })
 })
 
+test('export previews use the same selection in the Host route and slash command', async () => {
+  const engine = fakeEngine()
+  const routes = new Map()
+  registerApi(context('connection', { fetch: { register: (entry) => routes.set(entry.path, entry) } }), engine)
+  const route = routes.get('/api/attune/export')
+  const run = (ruleIds) => route.fetch(new Request('https://example.org/api/attune/export', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ format: 'agents', ruleIds }),
+  }))
+  assert.deepEqual(route.methods, ['POST'])
+  const output = await run(['r1'])
+  assert.equal(output.status, 200)
+  assert.equal(output.headers.get('cache-control'), 'no-store')
+  const preview = await output.json()
+  assert.equal(await executeAttuneCommand(engine, 'export agents r1'), preview.markdown)
+  assert.doesNotMatch(preview.markdown, /平行助手|r1/)
+  assert.equal((await run(['r1', 'not-found'])).status, 400)
+})
+
 test('prompt provider reads corrected preferences on the next assembly', () => {
   const engine = fakeEngine()
   let entry

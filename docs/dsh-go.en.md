@@ -18,7 +18,7 @@ See the upstream [host coverage](https://github.com/ccch1mneyyy/dsh-Go/blob/main
 
 With a v2 panel, you can enter the current situation, paste an excerpt and say what felt off, or add feedback to a tone quiz. In a v1 panel, tapping Generate starts from the host's known preferences and open questions. To provide context from chat, paste the relevant bit into the panel or use `/attune test <situation>` or `/attune excerpt <text>`.
 
-Review the proposal after answering and choose which personas should remember it. The host chooses the relevant persona when replying. Use `/attune personas` for IDs, `/attune remember <proposalId> ideas,review` for a preference shared across personas, and `/attune persona-review` to review persona suggestions. The full command list is in the [English README](../README.en.md#use-slash-commands).
+After answering, tap **Remember** to use the suggested personas or pick your own. The **Persona automation** rows at the bottom let you toggle creation, retirement, and assignment separately and restore retired personas. The host chooses the relevant persona when replying. Use `/attune persona-auto` to view the settings, `/attune personas` for IDs, `/attune remember <proposalId> ideas,review` to pick multiple personas, and `/attune persona-review` to review persona suggestions. The full command list is in the [English README](../README.en.md#use-slash-commands).
 
 ## DSHA and Whaleness
 
