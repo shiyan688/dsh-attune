@@ -85,6 +85,31 @@ test('review requests through Web and slash command pass only the supplied excer
   assert.deepEqual(calls[1].review, { excerpt })
 })
 
+test('DSH cancellation signals reach generation from Web and command requests', async () => {
+  const engine = fakeEngine()
+  const signals = []
+  engine.generateTest = async ({ signal }) => {
+    signals.push(signal)
+    return { test: engine.listTests()[0] }
+  }
+  let command, generate
+  registerCommand(context('commands', { register: (entry) => { command = entry } }), engine)
+  registerApi(context('connection', { fetch: { register: (entry) => {
+    if (entry.path === '/api/attune/generate') generate = entry.fetch
+  } } }), engine)
+  const controller = new AbortController()
+  for (const rawInput of ['test', 'tone', 'excerpt sample']) {
+    await command.handler({ rawInput, signal: controller.signal })
+  }
+  await generate(new Request('https://example.org/api/attune/generate', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', signal: controller.signal,
+  }))
+  assert.equal(signals.length, 4)
+  assert.ok(signals.every((signal) => !signal.aborted))
+  controller.abort()
+  assert.ok(signals.every((signal) => signal.aborted))
+})
+
 test('export previews use the same selection in the Host route and slash command', async () => {
   const engine = fakeEngine()
   const routes = new Map()

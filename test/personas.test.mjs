@@ -167,6 +167,34 @@ test('classifier accepts only a listed persona returned by the configured model'
   assert.equal(await run('not json'), 'general')
 })
 
+test('classifier retries without effort for DSH 0.3 error chunks and older adapter exceptions only', async () => {
+  for (const mode of ['finish', 'throw', 'other', 'cancelled']) {
+    const controller = new AbortController()
+    const efforts = []
+    const llm = {
+      async *stream(options) {
+        efforts.push(options.reasoningEffort)
+        if (options.reasoningEffort) {
+          if (mode === 'throw') throw new Error('unsupported reasoning effort')
+          if (mode === 'cancelled') controller.abort()
+          const code = mode === 'other' ? 'UNAUTHORIZED' : 'UNSUPPORTED_REASONING_EFFORT'
+          yield { type: 'finish', reason: { kind: 'error', failure: { code, message: '配置不可用' } } }
+          return
+        }
+        yield { type: 'text-delta', index: 0, text: '{"personaId":"review"}' }
+        yield { type: 'finish', reason: { kind: 'stop' } }
+      },
+    }
+    const persona = await classifyPersona({
+      route: { provider: 'fake', model: 'fake-model' }, current: '请评审一下',
+      personas: [{ id: 'review' }], llm, signal: controller.signal,
+    })
+    const retries = mode === 'finish' || mode === 'throw'
+    assert.equal(persona, retries ? 'review' : 'general', mode)
+    assert.deepEqual(efforts, retries ? ['off', undefined] : ['off'], mode)
+  }
+})
+
 test('expired fixed opener is omitted across streamed chunks without changing the answer body', async () => {
   const messages = [
     { type: 'block-start', index: 0, blockType: 'text' },

@@ -64,6 +64,7 @@ test('reads the signed-in wallet and falls back to the configured official API k
 test('one plugin-owned pet restores visibility, sends quiz events and handles right-click queries', async () => {
   let launches = 0
   let updates = 0
+  let installs = 0
   let balances = 0
   const commands = []
   const helper = Object.assign(new EventEmitter(), {
@@ -81,6 +82,10 @@ test('one plugin-owned pet restores visibility, sends quiz events and handles ri
     checkUpdate: async () => {
       updates++
       return { current: '0.3.0', latest: '0.4.0', status: 'available' }
+    },
+    installUpdate: async () => {
+      installs++
+      return { current: '0.3.0', latest: '0.4.0', status: 'restart' }
     },
     checkBalance: async () => {
       balances++
@@ -101,6 +106,11 @@ test('one plugin-owned pet restores visibility, sends quiz events and handles ri
   assert.equal((await quiz).quiz, 1)
   await new Promise((resolve) => setImmediate(resolve))
   assert.equal(updates, 1)
+  assert.equal(installs, 0)
+  helper.stdout.write('upgrade\nupgrade\n')
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(installs, 1)
+  assert.ok(commands.includes('upgrade\trestart\t0.3.0\t0.4.0\n'))
   assert.equal(balances, 1)
   assert.ok(commands.includes('update\tavailable\t0.3.0\t0.4.0\n'))
   assert.ok(commands.includes('balance\tready\taccount\t充值 ¥4.00\n'))

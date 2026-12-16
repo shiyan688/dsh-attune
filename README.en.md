@@ -4,9 +4,17 @@
 
 **Help DeepSeek Harness learn how you like to be answered, one quick quiz at a time.**
 
-Open Attune from the DeepSeek Harness sidebar or from its Windows desktop pet's right-click menu. The model you have configured in DSH makes up a question for the moment. You choose an answer, edit what Attune thinks it learned, and decide whether to save it. Saved preferences can guide future replies, and you can correct or remove them in **My preferences**.
+Open Attune from the DeepSeek Harness sidebar or from its Windows desktop pet's right-click menu. The model you have configured in DSH makes up a question for the moment. You choose an answer, edit what Attune thinks it learned, and decide whether to save it. Saved preferences can guide future replies, and you can correct or remove them in **Our preference notebook**.
 
-## 0.5.0 · Selection quizzes and persona automation
+## 0.6.0 · DSH 0.3 and one-click updates
+
+For the first upgrade, install `dsh-attune@0.6.0` from npm in DSH’s plugin manager. For later releases, open **Attune → Our preference notebook → Update now** or right-click the Windows pet or tray icon and select **一键更新 Attune**. Use **Check for updates** to see the version first.
+
+DSH selects a newer compatible stable release from its configured registry. Restart DSH if prompted. If the host cannot update a local archive, folder, or Git installation, install by npm package name in the plugin manager.
+
+Selection quizzes can now include the preceding question in grouped DSH 0.3 chats. Quiz generation, persona selection and persona review retry once with the model’s default reasoning settings when a provider rejects the requested effort.
+
+## Selection quizzes and persona automation
 
 - Highlight text in a chat or document preview to make a quiz. Review and edit the selection and nearby messages before generating.
 - Save a confirmed preference to the suggested personas. Creation, retirement, and assignment each have a switch, and retired personas can be restored.
@@ -31,10 +39,10 @@ Some quizzes simply ask whether you want the conclusion up front or the reasonin
 
 ## Install
 
-Install [dsh-attune from npm](https://www.npmjs.com/package/dsh-attune) on the host that runs your DSH session, then restart that host. The package targets the DSH plugin API from 0.2.1-rc.1 through 0.2.x. For the Web profile, run:
+Install [dsh-attune from npm](https://www.npmjs.com/package/dsh-attune) on the host that runs your DSH session, then restart that host. The package targets DSH 0.2.1-rc.1 through 0.3.x. We verified installation, startup and removal on DSH Web 0.3.0-rc.3. For the Web profile, run the following command.
 
 ```sh
-dsh plugin --profile web add dsh-attune@0.5.0
+dsh plugin --profile web add dsh-attune@0.6.0
 ```
 
 - **Official Desktop** has its own plugin manager and `desktop` profile. Use the in-app manager or the `dsh` command supplied by Desktop.
@@ -77,7 +85,7 @@ Open **Personas** to create, edit, pause, or resume a persona. The delete screen
 
 ### Customize your companion
 
-In **My preferences → Customize appearance**, upload an idle image and preview it before choosing **Save appearance**. PNG, JPG, and WebP are supported, with optional images for the thinking and happy states. The companion can move to either side of the DSH window, be hidden, and use gentle animations. See [Custom companion appearance](docs/custom-appearance.en.md) for limits and client support.
+In **Our preference notebook → Customize appearance**, upload an idle image and preview it before choosing **Save appearance**. PNG, JPG, and WebP are supported, with optional images for the thinking and happy states. The companion can move to either side of the DSH window, be hidden, and use gentle animations. See [Custom companion appearance](docs/custom-appearance.en.md) for limits and client support.
 
 ![The companion's idle, thinking, and happy images in the appearance editor](docs/images/custom-appearance.jpg)
 

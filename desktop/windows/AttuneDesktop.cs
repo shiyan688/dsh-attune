@@ -25,6 +25,7 @@ namespace AttuneDesktop
         private IntPtr desktopWindow;
         private bool shown;
         private bool checkingUpdate;
+        private bool installingUpdate;
         private bool checkingBalance;
         private Action updateFinished;
 
@@ -94,22 +95,31 @@ namespace AttuneDesktop
 
             var check = new MenuItem();
             var trayCheck = new Forms.ToolStripMenuItem();
+            var install = new MenuItem();
+            var trayInstall = new Forms.ToolStripMenuItem();
             Action refresh = () =>
             {
-                check.Header = trayCheck.Text = checkingUpdate ? "正在检查更新…" : "检查更新";
-                check.IsEnabled = trayCheck.Enabled = !checkingUpdate;
+                check.Header = trayCheck.Text = checkingUpdate && !installingUpdate ? "正在检查更新…" : "检查更新";
+                install.Header = trayInstall.Text = installingUpdate ? "正在更新…" : "一键更新 Attune";
+                install.IsEnabled = trayInstall.Enabled = check.IsEnabled = trayCheck.Enabled = !checkingUpdate;
             };
-            Action startCheck = () =>
+            Action<bool> startCheck = (apply) =>
             {
                 if (checkingUpdate) return;
                 checkingUpdate = true;
+                installingUpdate = apply;
                 refresh();
-                Send("update");
+                if (apply && pet.IsVisible) pet.ShowBubble("更新 Attune", "正在检查兼容版本，桌宠可能短暂退出。", 8);
+                Send(apply ? "upgrade" : "update");
             };
-            check.Click += (sender, args) => startCheck();
-            trayCheck.Click += (sender, args) => startCheck();
+            check.Click += (sender, args) => startCheck(false);
+            trayCheck.Click += (sender, args) => startCheck(false);
+            install.Click += (sender, args) => startCheck(true);
+            trayInstall.Click += (sender, args) => startCheck(true);
             menu.Items.Add(check);
             trayMenu.Items.Add(trayCheck);
+            menu.Items.Add(install);
+            trayMenu.Items.Add(trayInstall);
             refresh();
             updateFinished = refresh;
 
@@ -232,11 +242,12 @@ namespace AttuneDesktop
                 portraits.Reload(appearancePath);
                 pet.RefreshPose();
             }
-            else if (command.StartsWith("update\t", StringComparison.Ordinal))
+            else if (command.StartsWith("update\t", StringComparison.Ordinal) || command.StartsWith("upgrade\t", StringComparison.Ordinal))
             {
                 var parts = command.Split('\t');
                 if (parts.Length != 4 || !checkingUpdate) return;
                 checkingUpdate = false;
+                installingUpdate = false;
                 updateFinished();
                 ShowUpdateResult(parts[1], parts[2], parts[3]);
             }
@@ -267,16 +278,25 @@ namespace AttuneDesktop
 
         private static void ShowUpdateResult(string status, string current, string latest)
         {
-            string message = "当前插件版本  " + current + "\n";
-            if (status == "available")
-                message += "最新公开版本  " + latest + "\n\n可以在 DeepSeek Harness 的插件管理里更新 dsh-attune。";
-            else if (status == "current")
-                message += "已是最新公开版本。";
-            else if (status == "ahead")
-                message += "最新公开版本  " + latest + "\n\n当前运行的是较新的版本。";
-            else
-                message += "暂时无法获取最新版本，请稍后再试。";
-            System.Windows.MessageBox.Show(message, "大肥鱼桌宠 · 检查更新");
+            string message;
+            switch (status)
+            {
+                case "available": message = "发现兼容版本 " + latest + "。右键选择「一键更新 Attune」即可安装。"; break;
+                case "current": message = "已是最新版本。"; break;
+                case "ahead": message = "当前版本比 npm 公开版 " + latest + " 更新。"; break;
+                case "noCompatible": message = "暂时没有适配当前 DSH 的新版正式包。"; break;
+                case "manual": message = "发现新版本 " + latest + "。请在 DSH 插件管理中按包名 dsh-attune 安装。"; break;
+                case "updated": message = "已更新到 " + latest + "。"; current = latest; break;
+                case "restart": message = "已安装 " + latest + "，重启 DSH 后生效。"; break;
+                case "overridden": message = "另一份安装优先生效，请在 DSH 插件管理中核对版本。"; break;
+                case "restored": message = "更新失败，DSH 已恢复原版本。"; break;
+                case "restoreRestart": message = "已装回原版本，请重启 DSH。"; break;
+                case "restoreFailed": message = "恢复失败，请从 DSH 插件管理重新安装 dsh-attune。"; break;
+                case "cancelled": message = "更新已取消。"; break;
+                case "failed": message = "更新未完成，请在 DSH 插件管理中查看详情。"; break;
+                default: message = "暂时无法检查更新，请稍后重试。"; break;
+            }
+            System.Windows.MessageBox.Show("Attune " + current + "\n" + message, "大肥鱼桌宠 · 插件更新");
         }
 
         private void SaveSettings()

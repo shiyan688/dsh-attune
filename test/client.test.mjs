@@ -80,7 +80,7 @@ test('opted-in page checks one nonblocking recommendation on opening', async () 
 
 function mountInteractive({
   initialState, initialTests, generatedTest, openInitially = true, touch = false, selection = null,
-  baseURI = 'https://example.test/ui/', desktop, exportPreview,
+  baseURI = 'https://example.test/ui/', desktop, exportPreview, update,
 }) {
   let client
   const registered = new Map()
@@ -126,6 +126,7 @@ function mountInteractive({
       requested.push({ url: String(url), body: options?.body ? JSON.parse(options.body) : null })
       if (desktop && new URL(url).pathname.startsWith('/api/attune/desktop')) return desktop(new URL(url), options)
       if (exportPreview && url.endsWith('/export')) return Response.json(exportPreview)
+      if (update && url.endsWith('/update')) return update(options)
       const result = url.endsWith('/tests') ? tests : url.endsWith('/generate') ? { test: generatedTest } : initialState
       if (url.endsWith('/generate')) tests = [...tests, generatedTest]
       return { ok: true, json: async () => result }
@@ -160,6 +161,33 @@ function mountInteractive({
   }
   return { renderWorkbench, render, find, requested, documentListeners, unmount }
 }
+
+test('one click updates from the notebook and shows the version pending restart', async (t) => {
+  let finish
+  const pending = new Promise((resolve) => { finish = resolve })
+  let sent
+  const { renderWorkbench, render, find, requested, unmount } = mountInteractive({
+    initialTests: [], initialState: { rules: [], proposals: [], personas: [], pluginVersion: '0.6.0' },
+    update: (options) => { sent = options; return pending },
+  })
+  t.after(unmount)
+  await new Promise((resolve) => setImmediate(resolve))
+  find(renderWorkbench(), (node) => node.props?.role === 'tab' && node.props.children[0] === 'memory').props.onClick()
+  const feature = find(renderWorkbench(), (node) => node.type?.name === 'PluginUpdate')
+  const panel = () => render(feature, 'update')
+  const button = () => find(panel(), (node) => node.props?.children?.[0] === 'updateInstall')
+  assert.equal(button().props.disabled, false)
+  assert.equal(requested.some(({ url }) => url.endsWith('/update')), false)
+  const action = button().props.onClick()
+  assert.equal(button().props.disabled, true)
+  assert.equal(sent.headers['x-attune-update'], '1')
+  assert.deepEqual(JSON.parse(sent.body), { action: 'install' })
+  finish(Response.json({ current: '0.6.0', latest: '0.7.0', status: 'restart' }))
+  await action
+  assert.equal(find(panel(), (node) => node.props?.role === 'status').props.children[0], 'update_restart')
+  assert.match(find(panel(), (node) => node.type === 'strong').props.children.join(''), /v0\.6\.0 → v0\.7\.0/)
+  assert.equal(button().props.disabled, true)
+})
 
 test('the notebook exports only checked rules and invalidates a preview when the format changes', async (t) => {
   const rules = [
@@ -272,6 +300,47 @@ test('mouse drag, keyboard selection and touch reveal the independent quiz actio
     assert.deepEqual(requested.filter(({ url }) => url.endsWith('/generate')).at(-1).body.review.usedDimensions, ['ideas'])
     assert.equal(requested.filter(({ url }) => url.endsWith('/generate')).at(-1).body.review.groupId, groupId)
   }
+})
+
+test('DSH 0.3 grouped selections keep the user prompt but omit reasoning and unrelated steps', async (t) => {
+  const conversation = { getAttribute: () => 'session-1' }
+  const flow = { closest: (selector) => selector === '[data-conversation-session]' ? conversation : null }
+  const group = { ...flow }
+  const makeRow = (kind, text, parent = flow) => {
+    const row = {
+      nodeType: 1, isConnected: true,
+      getAttribute: (name) => name === 'data-chat-flow-kind' ? kind : null,
+      closest(selector) {
+        if (selector.startsWith('[data-chat-node-key]')) return row
+        if (selector.startsWith('[data-chat-flow]')) return selector.includes(':not([data-step-process-content])') ? flow : parent
+        return parent.closest(selector)
+      },
+      querySelectorAll: () => [
+        { innerText: text, closest: row.closest },
+        { innerText: 'private reasoning', closest: (selector) => selector.includes('[data-variant="think"]') ? row : row.closest(selector) },
+      ],
+    }
+    return row
+  }
+  const selected = makeRow('assistant-step', '先做原型。', group)
+  group.querySelectorAll = () => [makeRow('assistant-step', '中间步骤', group), selected]
+  flow.querySelectorAll = () => [
+    makeRow('user', '想聊一个点子。'), ...group.querySelectorAll(), makeRow('assistant-step', '后续回答'),
+  ]
+  const selection = {
+    isCollapsed: false, rangeCount: 1, toString: () => '先做原型。', removeAllRanges() {},
+    getRangeAt: () => ({ startContainer: selected, endContainer: selected }),
+  }
+  const { renderWorkbench, find, documentListeners, unmount } = mountInteractive({
+    initialState: { rules: [], proposals: [] }, initialTests: [], selection, openInitially: false, touch: true,
+  })
+  t.after(unmount)
+  documentListeners.get('selectionchange')()
+  find(renderWorkbench(), (node) => node.props?.className === 'at-selection-action').props.onClick()
+  renderWorkbench()
+  await new Promise((resolve) => setImmediate(resolve))
+  const context = find(renderWorkbench(), (node) => node.props?.id === 'dsh-attune-excerpt-conversation')
+  assert.equal(context.props.value, 'excerptUser 想聊一个点子。\nexcerptAssistant 先做原型。')
 })
 
 test('switching tests keeps an unresolved candidate visible', async () => {
