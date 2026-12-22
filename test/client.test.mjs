@@ -80,7 +80,7 @@ test('opted-in page checks one nonblocking recommendation on opening', async () 
 
 function mountInteractive({
   initialState, initialTests, generatedTest, openInitially = true, touch = false, selection = null,
-  baseURI = 'https://example.test/ui/', desktop, exportPreview, update,
+  baseURI = 'https://example.test/ui/', desktop, exportPreview, update, quizSource, localStorage,
 }) {
   let client
   const registered = new Map()
@@ -95,7 +95,7 @@ function mountInteractive({
     useState: (initial) => {
       const index = hookIndex++
       const hooks = currentHooks
-      if (!(index in hooks)) hooks[index] = initial
+      if (!(index in hooks)) hooks[index] = typeof initial === 'function' ? initial() : initial
       return [hooks[index], (next) => { hooks[index] = typeof next === 'function' ? next(hooks[index]) : next }]
     },
     useEffect: (effect, dependencies) => {
@@ -114,7 +114,7 @@ function mountInteractive({
   runInNewContext(source, {
     window: {
       __ModuleLoader__: { load: ({ factory }) => { client = factory(() => React) } },
-      location: new URL(baseURI),
+      location: new URL(baseURI), localStorage,
       matchMedia: () => ({ matches: touch }), innerWidth: 950, innerHeight: 700,
     },
     document: {
@@ -127,6 +127,7 @@ function mountInteractive({
       if (desktop && new URL(url).pathname.startsWith('/api/attune/desktop')) return desktop(new URL(url), options)
       if (exportPreview && url.endsWith('/export')) return Response.json(exportPreview)
       if (update && url.endsWith('/update')) return update(options)
+      if (quizSource && url.endsWith('/quiz-source')) return quizSource(options)
       const result = url.endsWith('/tests') ? tests : url.endsWith('/generate') ? { test: generatedTest } : initialState
       if (url.endsWith('/generate')) tests = [...tests, generatedTest]
       return { ok: true, json: async () => result }
@@ -161,6 +162,63 @@ function mountInteractive({
   }
   return { renderWorkbench, render, find, requested, documentListeners, unmount }
 }
+
+test('imported quizzes are scored locally, editable and never silently teach a preference', async (t) => {
+  const quiz = {
+    title: 'Meeting feedback', url: 'https://github.com/example/meeting', author: 'Example',
+    questions: [
+      { text: 'What first?', options: [{ label: 'Good news', score: 1 }, { label: 'Difficult news', score: 0 }] },
+      { text: 'Reverse roles?', reflection: true, options: [{ label: 'Yes', score: 0 }, { label: 'No', score: 0 }] },
+    ],
+    results: [{ max: 0, name: 'Direct' }, { max: 1, name: 'Warm' }],
+  }
+  const storage = new Map()
+  const localStorage = { getItem: (k) => storage.get(k), setItem: (k, v) => storage.set(k, v) }
+  const { renderWorkbench, render, find, requested, unmount } = mountInteractive({
+    initialTests: [], initialState: { rules: [], proposals: [] }, localStorage,
+    quizSource(options) {
+      assert.equal(options.headers['x-attune-quiz'], '1')
+      return Response.json(quiz)
+    },
+  })
+  t.after(unmount)
+  await new Promise((resolve) => setImmediate(resolve))
+  const button = (node, label) => find(node, (el) => el.props?.children?.[0] === label && el.props.onClick)
+  const panel = () => render(find(renderWorkbench(), (el) => el.type?.name === 'QuizLibrary'), 'library')
+  const click = (label) => button(panel(), label).props.onClick()
+  button(renderWorkbench(), 'sources').props.onClick()
+  assert.equal(button(panel(), 'sourceImport').props.disabled, true)
+  const external = find(panel(), (el) => el.type === 'a' && el.props.children[0] === 'sourceExternal')
+  assert.equal(external.props.target, '_blank')
+  assert.equal(external.props.rel, 'noopener noreferrer')
+  assert.equal(external.props.onClick, undefined)
+  assert.equal(requested.filter((r) => r.url.endsWith('/quiz-source')).length, 0)
+  find(panel(), (el) => el.props?.id === 'at-quiz-source').props.onChange({ target: { value: quiz.url } })
+  await click('sourceImport')
+  assert.deepEqual(requested.at(-1).body, { url: quiz.url })
+  const count = requested.length
+  click('sourceAdd')
+  click('sourceStart')
+  click('Good news')
+  click('sourceBack')
+  assert.equal(button(panel(), 'Good news').props['aria-pressed'], true)
+  click('Difficult news')
+  click('Yes')
+  assert.ok(find(panel(), (el) => el.type === 'h3' && el.props.children[0] === 'Direct'))
+  click('1. What first?')
+  click('Good news')
+  assert.ok(find(panel(), (el) => el.type === 'h3' && el.props.children[0] === 'Warm'))
+  assert.deepEqual(JSON.parse([...storage.values()][0]), [{ title: quiz.title, url: quiz.url }])
+  click('sourceFollow')
+  const preview = find(renderWorkbench(), (el) => el.props?.id === 'dsh-attune-excerpt').props.value
+  assert.match(preview, /Meeting feedback.*Warm/)
+  assert.doesNotMatch(preview, /Good news|Difficult news|Yes/)
+  assert.equal(requested.length, count)
+  button(renderWorkbench(), 'sources').props.onClick()
+  click('sourceExit')
+  click('sourceRemove')
+  assert.equal([...storage.values()][0], '[]')
+})
 
 test('one click updates from the notebook and shows the version pending restart', async (t) => {
   let finish

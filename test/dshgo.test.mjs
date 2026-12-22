@@ -73,6 +73,56 @@ test('optional DSH Go service does not block ordinary hosts', () => {
   registerDshGo({}, { listTests: () => [] })
 })
 
+test('GitHub quizzes in DSH Go isolate scopes and expose all ten options without creating a preference', async (t) => {
+  const sample = {
+    title: 'Test', author: 'Author', questions: [{ text: 'Pick a number',
+      options: Array.from({ length: 10 }, (_, i) => ({ label: String(i + 1), score: i + 1 })),
+    }],
+    results: [{ max: 9, name: 'Small' }, { max: 10, name: 'Large' }],
+  }
+  const request = t.mock.method(globalThis, 'fetch', async () => Response.json(sample))
+  sample.description = 'A'.repeat(1200)
+  sample.questions[0].options[0].label = 'A' + '🐳'.repeat(119)
+  let panel, first, second
+  registerDshGo({ inject: (_names, callback) => callback({
+    dshGo: { panel: (_id, definition) => { panel = definition } },
+  }) }, { getState: async () => ({}), listTests: () => [] })
+  const a = { sessionId: 'one' }, b = { sessionId: 'two' }
+  const caps = { locale: 'en', components: ['form', 'textField'] }
+  t.after(panel.data(a, (value) => { first = value }, caps))
+  t.after(panel.data(b, (value) => { second = value }, caps))
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(panel.actions['quiz-command']({}, {})[0].insert, '/attune quiz ')
+  const form = panel.view(a, caps).children.find((item) => item.submit === 'quiz-open')
+  const open = () => panel.actions[form.submit](a, { locale: 'en',
+    value: { values: { [form.children[0].bind]: 'demo/test' } },
+  })
+  await open().result(AbortSignal.abort())
+  assert.equal(request.mock.callCount(), 0)
+  await open().result(new AbortController().signal)
+  assert.match(first.quizText, /Pick a number/u)
+  assert.ok(first.quizHeading.endsWith(sample.description))
+  const { label, description } = first.quizOptions[0]
+  assert.equal(label, 'A' + '🐳'.repeat(39))
+  assert.equal(label + description, sample.questions[0].options[0].label)
+  assert.equal(first.quizOptions.length, 8)
+  assert.equal(first.quizMore.length, 2)
+  assert.equal(second.quizOptions.length, 0)
+  const event = { value: { value: first.quizMore.at(-1).value }, locale: 'en' }
+  assert.match((await panel.actions['quiz-move'](b, event)).toast, /Refresh/u)
+  await panel.actions['quiz-move'](a, event)
+  assert.match(first.quizText, /Large · Score 10/u)
+  assert.equal(first.quizOptions.length, 0)
+  assert.match((await panel.actions['quiz-move'](a, event)).toast, /Refresh/u)
+  const move = (action) => panel.actions[action.id](a, { value: action.args })
+  await move(first.quizRows[0].action)
+  assert.match(first.quizText, /Pick a number/u)
+  await move(first.quizRows[0].action)
+  assert.equal(first.quizText, second.quizText)
+  assert.equal(first.quizRows.length, 0)
+  assert.equal(request.mock.callCount(), 1)
+})
+
 test('native excerpt form submits the selected text separately from an ordinary situation', async () => {
   const excerpt = '我想和你聊聊这个项目。\n助手立刻生成了一份任务表。'
   const feedback = '想先把需求说清楚。'

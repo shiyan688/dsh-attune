@@ -6,9 +6,19 @@
 
 Open Attune from the DeepSeek Harness sidebar or from its Windows desktop pet's right-click menu. The model you have configured in DSH makes up a question for the moment. You choose an answer, edit what Attune thinks it learned, and decide whether to save it. Saved preferences can guide future replies, and you can correct or remove them in **Our preference notebook**.
 
-## 0.6.0 · DSH 0.3 and one-click updates
+## 0.7.0 · Import quizzes from GitHub
 
-For the first upgrade, install `dsh-attune@0.6.0` from npm in DSH’s plugin manager. For later releases, open **Attune → Our preference notebook → Update now** or right-click the Windows pet or tray icon and select **一键更新 Attune**. Use **Check for updates** to see the version first.
+Open **Attune → Quiz library** to try an original two-question quiz in Chinese. After a long day, would you like someone to listen or to help you make a plan? Review your answers and use **Explore this result** to draft a follow-up. The example works offline.
+
+Web and Desktop score answers in the current page. Bookmarks save only the title and URL. You can edit the summary before requesting a follow-up. Attune keeps individual answers out of that request and asks before saving a preference.
+
+For quizzes you own or have permission to use, paste a public GitHub repository with `attune.quiz.json` at its root, a project Pages URL, or a link to a [quiz JSON file](docs/attune.quiz.json). Text clients can start with `/attune quiz demo`.
+
+The Windows pet follows the default model’s DeepSeek billing route and can now display precise wallet amounts, including balances below one cent.
+
+## DSH 0.3 and one-click updates
+
+Install `dsh-attune` from npm in DSH’s plugin manager. From version 0.6.0 onwards, open **Attune → Our preference notebook → Update now** or right-click the Windows pet or tray icon and select **一键更新 Attune**. Use **Check for updates** to see the version first.
 
 DSH selects a newer compatible stable release from its configured registry. Restart DSH if prompted. If the host cannot update a local archive, folder, or Git installation, install by npm package name in the plugin manager.
 
@@ -42,7 +52,7 @@ Some quizzes simply ask whether you want the conclusion up front or the reasonin
 Install [dsh-attune from npm](https://www.npmjs.com/package/dsh-attune) on the host that runs your DSH session, then restart that host. The package targets DSH 0.2.1-rc.1 through 0.3.x. We verified installation, startup and removal on DSH Web 0.3.0-rc.3. For the Web profile, run the following command.
 
 ```sh
-dsh plugin --profile web add dsh-attune@0.6.0
+dsh plugin --profile web add dsh-attune
 ```
 
 - **Official Desktop** has its own plugin manager and `desktop` profile. Use the in-app manager or the `dsh` command supplied by Desktop.
@@ -159,4 +169,4 @@ npm test
 npm pack --dry-run
 ```
 
-The code is released under the [MIT License](LICENSE). The bundled whale-maid artwork comes from [SlimeNull and the Chubby Whale contributors](https://github.com/SlimeNull/ChubbyWhale) and is distributed under CC BY-NC-SA 4.0. See the [artwork notice](ASSETS-NOTICE.md) for full attribution. [dsh-novel-craft](https://github.com/shiyan688/dsh-novel-craft) inspired the workflow of turning a small choice into an editable rule for future context.
+The code and original sample quiz are released under the [MIT License](LICENSE). The bundled whale-maid artwork comes from [SlimeNull and the Chubby Whale contributors](https://github.com/SlimeNull/ChubbyWhale) and is distributed along with screenshots featuring the character under CC BY-NC-SA 4.0 for noncommercial use. See the [artwork notice](ASSETS-NOTICE.md) for full attribution. [dsh-novel-craft](https://github.com/shiyan688/dsh-novel-craft) inspired the workflow of turning a small choice into an editable rule for future context.

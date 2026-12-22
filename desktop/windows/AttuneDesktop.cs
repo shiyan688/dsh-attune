@@ -89,7 +89,7 @@ namespace AttuneDesktop
             {
                 if (checkingBalance) return;
                 checkingBalance = true;
-                pet.ShowBubble("DeepSeek 余额", "正在查询…", 10);
+                pet.ShowBubble("DeepSeek 余额", "正在查询…", 14);
                 Send("balance");
             });
 
@@ -254,23 +254,31 @@ namespace AttuneDesktop
             else if (command.StartsWith("balance\t", StringComparison.Ordinal))
             {
                 var parts = command.Split('\t');
-                if (parts.Length < 3 || parts.Length > 7 || !checkingBalance) return;
+                if (!checkingBalance) return;
                 checkingBalance = false;
-                ShowBalanceResult(parts);
+                ShowBalanceResult(parts.Length >= 3 && parts.Length <= 7 ? parts : new[] { "balance", "error", "" });
             }
         }
 
         private void ShowBalanceResult(string[] parts)
         {
-            string title = parts[2] == "account" ? "DeepSeek 平台余额" : "DeepSeek API 余额";
+            string title = parts[2] == "account" ? "DeepSeek 登录账户余额"
+                : parts[2] == "api" ? "DeepSeek API Key 余额" : "DeepSeek 余额";
             string message;
             switch (parts[1])
             {
                 case "ready": message = String.Join("\n", parts, 3, parts.Length - 3); break;
-                case "empty": message = "当前没有可显示的余额。"; break;
-                case "missing": message = "请在 DSH 登录 DeepSeek 账户，或在模型设置中添加官方 API Key。"; break;
+                case "empty": message = "本次未取得有效金额，请稍后再查。"; break;
+                case "missing":
+                    message = parts[2] == "account" ? "请在 DSH 重新登录 DeepSeek 账户。"
+                        : parts[2] == "api" ? "请检查默认模型的官方 API 地址和密钥设置。"
+                        : "请在 DSH 登录 DeepSeek 账户，或在模型设置中添加官方 API Key。";
+                    break;
                 case "invalid": message = "官方 API Key 未通过验证，请检查模型设置。"; break;
-                default: message = "暂时无法查询，请稍后再试。"; break;
+                default:
+                    message = parts[2] == "account" ? "账户余额查询失败，请在 DSH 设置中查看登录状态。"
+                        : "余额查询失败，请检查网络并重试。";
+                    break;
             }
             if (pet.IsVisible) pet.ShowBubble(title, message, 12);
             else tray.ShowBalloonTip(10000, title, message, Forms.ToolTipIcon.None);

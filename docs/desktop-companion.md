@@ -5,7 +5,7 @@
 ## 右键菜单
 
 - **默契答题** 打开当前 DeepSeek Harness 窗口里的答题页。
-- **查看余额** 在桌宠旁显示 DeepSeek 余额。登录 DeepSeek 的用户可以查看充值和赠送余额。默认使用官方 API Key 模型通道的用户，优先查询 `DEEPSEEK_API_KEY` 对应的余额。查询金额和凭据仅用于当次查询，插件不会写入偏好档案。
+- **查看余额** 跟随 DSH 默认模型的 DeepSeek 计费来源。登录账户显示充值余额和可用赠金。官方 API Key 显示每个币种的总额，单币种时另列充值和正赠金。总额已包含赠金。明确选定来源后，查询失败也不会切到另一个账号。金额和凭据不会写入偏好档案。
 - **检查更新** 查看 Attune 版本和可用更新。
 - **一键更新 Attune** 让 DSH 插件管理器从当前包源安装较新的兼容正式版。更新期间桌宠可能短暂退出。若提示需要重启，请重启 DSH。托盘菜单和默契小本本中也有更新入口。
 
@@ -33,7 +33,7 @@
 可在 DeepSeek Harness Desktop 的插件管理页安装或升级。使用命令行时，完全退出 Desktop，使用它随附的 `dsh` 命令，将插件装到 Desktop profile。
 
 ~~~powershell
-dsh plugin --profile desktop add dsh-attune@0.6.0
+dsh plugin --profile desktop add dsh-attune
 ~~~
 
 重新打开 DeepSeek Harness Desktop 即可使用。Web 和移动端可以从各自的会话界面打开默契小屋。

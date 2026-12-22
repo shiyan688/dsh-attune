@@ -53,12 +53,87 @@ test('reads the signed-in wallet and falls back to the configured official API k
       return Response.json({ is_available: true, balance_infos: [{ currency: 'CNY', total_balance: '4.00' }] })
     },
   }
-  assert.deepEqual(await checkDesktopBalance(options), { status: 'ready', source: 'account', lines: ['充值 ¥0.00', '赠送 $2.0500'] })
-  const expected = { status: 'ready', source: 'api', lines: ['¥4.00'] }
+  assert.deepEqual(await checkDesktopBalance(options), { status: 'ready', source: 'account', lines: ['充值 ¥0.00', '赠送 $2.05'] })
+  const expected = { status: 'ready', source: 'api', lines: ['总额 ¥4.00'] }
   assert.deepEqual(await checkDesktopBalance({ ...options, account: { getBalance: () => null } }), expected)
-  assert.deepEqual(await checkDesktopBalance({ ...options, preferApi: true }), expected)
+  assert.deepEqual(await checkDesktopBalance({ ...options, provider: 'deepseek-official' }), expected)
   assert.equal((await checkDesktopBalance({})).status, 'missing')
-  assert.equal((await checkDesktopBalance({ ...options, preferApi: true, request: async () => new Response('', { status: 401 }) })).status, 'invalid')
+  assert.equal((await checkDesktopBalance({ ...options, provider: 'deepseek-official', request: async () => new Response('', { status: 401 }) })).status, 'invalid')
+})
+
+test('signed-in platform wallet matches the DSH panel for decimal strings, debt and tiny balances', async () => {
+  const wallet = (balance, currency = 'CNY') => ({ balance, currency })
+  const read = (value, bonusWallets = []) => checkDesktopBalance({
+    provider: 'deepseek-account', account: { getBalance: () => ({ status: 'ready', value, bonusWallets }) },
+  })
+  const result = await read(
+    [wallet('1234.5699999999999999'), wallet('0E-16', 'USD')],
+    [wallet('.0000000000000001'), wallet('0.0000000000000000', 'USD')],
+  )
+  assert.deepEqual(result, { status: 'ready', source: 'account', lines: ['充值 ¥1,234.56', '充值 $0.00', '赠送 <¥0.01'] })
+  assert.deepEqual((await read([wallet('-.0001'), wallet('-1.995', 'USD')])).lines, ['充值 -¥0.01', '充值 -$2.00'])
+  assert.deepEqual((await read([wallet('1.99999e+3'), wallet('1.', 'USD')])).lines, ['充值 ¥1,999.99', '充值 $1.00'])
+  assert.deepEqual((await read([], [wallet('1')])).lines, ['充值余额暂不可用', '赠送 ¥1.00'])
+  assert.equal((await read([wallet('1e9999'), wallet('1\tsecret'), wallet('NaN'), wallet('0', 'XYZ')])).status, 'empty')
+})
+
+test('unavailable wallets and malformed responses never become a fake zero balance', async () => {
+  const account = { getBalance: () => ({ status: 'failed' }) }
+  assert.deepEqual(await checkDesktopBalance({ account }), { status: 'error', source: 'account', lines: [] })
+  const options = { credentials: { resolve: () => ({ value: 'test-key' }) } }
+  for (const [request, status] of [
+    [async () => { throw new Error('private') }, 'error'],
+    [async () => Response.json({ balance_infos: [] }), 'error'],
+    [async () => Response.json({ is_available: true, balance_infos: [{ currency: 'USD', total_balance: 'NaN' }] }), 'empty'],
+  ]) {
+    assert.deepEqual(await checkDesktopBalance({ ...options, request }), { status, source: 'api', lines: [] })
+  }
+})
+
+test('the official route uses DSH’s bound key, preserves API totals and marks disabled service', async () => {
+  const url = 'https://api.deepseek.com/user/balance'
+  const auth = {
+    routeKind: (route) => route === 'custom-route' ? 'api-key' : undefined,
+    async authorize(options, signal) {
+      assert.deepEqual(options, {
+        consumer: 'dsh-attune', accepts: ['api-key'], billing: 'api-key',
+        destination: { url }, apiKeyHeaders: ['authorization'],
+      })
+      assert.equal(signal.aborted, false)
+      return { kind: 'api-key', endpoint: url, headers: { authorization: 'Bearer configured', private: 'ignored' } }
+    },
+  }
+  const request = async (target, init) => {
+    assert.equal(target, url)
+    assert.deepEqual(init.headers, { authorization: 'Bearer configured', accept: 'application/json' })
+    assert.equal(init.redirect, 'error')
+    return Response.json({ is_available: false, balance_infos: [
+      { currency: 'CNY', total_balance: '110.0000000000000000', topped_up_balance: '100.0', granted_balance: '10' },
+    ] })
+  }
+  const result = await checkDesktopBalance({ provider: 'custom-route', auth, request })
+  assert.deepEqual(result, { status: 'ready', source: 'api', lines: ['总额 ¥110.00', '充值 ¥100.00', '赠送 ¥10.00', '当前不可调用 API'] })
+  const multiple = await checkDesktopBalance({ provider: 'deepseek-official', auth, request: async () => Response.json({
+    is_available: true, balance_infos: [{ currency: 'USD', total_balance: '1.25' }, { currency: 'CNY', total_balance: '9e-10' }],
+  }) })
+  assert.deepEqual(multiple.lines, ['总额 $1.25', '总额 <¥0.01'])
+})
+
+test('a selected billing route never silently falls back to a different account, key or origin', async () => {
+  let calls = 0
+  const unexpected = () => { calls++; throw new Error('unexpected lookup') }
+  const options = {
+    provider: 'deepseek-official', request: unexpected, credentials: { resolve: unexpected },
+    account: { getBalance: unexpected }, auth: { authorize: () => undefined },
+  }
+  assert.deepEqual(await checkDesktopBalance(options), { status: 'missing', source: 'api', lines: [] })
+  const invalid = { authorize() { throw Object.assign(new Error('secret'), { code: 'INVALID_CREDENTIAL' }) } }
+  assert.deepEqual(await checkDesktopBalance({ ...options, auth: invalid }), { status: 'invalid', source: 'api', lines: [] })
+  const wrongOrigin = { authorize: () => ({ kind: 'api-key', endpoint: 'https://example.org/', headers: { authorization: 'Bearer test' } }) }
+  assert.equal((await checkDesktopBalance({ ...options, auth: wrongOrigin })).status, 'error')
+  const loggedOut = { ...options, provider: 'deepseek-account', account: { getBalance: () => null }, auth: { authorize: unexpected } }
+  assert.deepEqual(await checkDesktopBalance(loggedOut), { status: 'missing', source: 'account', lines: [] })
+  assert.equal(calls, 0)
 })
 
 test('one plugin-owned pet restores visibility, sends quiz events and handles right-click queries', async () => {

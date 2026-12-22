@@ -15,6 +15,10 @@ The images are distributed under **Creative Commons Attribution–NonCommercial�
 
 The supplied WebP files retain the original bytes. Only the filenames were changed. Runtime display scaling, CSS movement and state changes do not alter the stored artwork. Any inline data-URL copies of these images in the browser bundle retain this same license and attribution. No source code from Chubby Whale is included.
 
+The original Attune communication quiz in `docs/attune.quiz.json` is released under the MIT code license. External quizzes remain subject to their authors’ terms.
+
+The character artwork in `docs/images/custom-appearance.jpg`, `docs/images/desktop-pet-040.jpg`, and `docs/images/desktop-balance-demo.jpg` appears in screenshots of the interface, with scaling and cropping for presentation. These screenshots are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) with the attribution above. [License at the exact artwork revision](https://github.com/SlimeNull/ChubbyWhale/blob/350b2c4430bc9695f65b82f4747e65309869209b/art/LICENSE.md).
+
 The Windows desk pet embeds PNG versions of these sprites. Its tray icon uses a scaled copy of the idle sprite. These formats carry the same attribution and license.
 
 | Local file | Upstream sprite | Visual state |

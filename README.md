@@ -8,9 +8,17 @@
 
 选完以后，先看看她有没有理解对，再决定记不记住。你确认过的偏好会用于后续聊天，让大肥鱼慢慢找到和你相处的方式。小本本里的每一条都能纠正、删除，也能一起忘记答题依据。
 
-## 0.6.0 · DSH 0.3 和一键更新
+## 0.7.0 · 从 GitHub 导入趣味测试
 
-从旧版升级时，先在 DSH 的插件管理里按 npm 包名 `dsh-attune` 安装 0.6.0。之后到 **默契小屋 → 默契小本本 → 一键更新**，或右键 Windows 桌宠、托盘图标，点 **一键更新 Attune**。想先看版本号，可以点 **检查更新**。
+打开 **默契小屋 → 测试库**，点 **试试「今天有点累」**。忙了一天只想找人说说话，你更想听到一句「最想吐槽哪一段」，还是有人陪你想想明天怎么办？两道题后就能看到结果。可以回看、改选，也可以点 **用结果再聊一题**，让 DSH 多了解一点你的沟通习惯。
+
+原创示例随插件提供，可离线答题。外部题库按需读取。Web 和 Desktop 在当前页面计分，收藏只保存标题和链接。想接着聊，可以先修改题名和结果摘要，再点「生成一题」。逐题答案不会随摘要发送，只有你确认过的偏好才会记进小本本。
+
+也可以粘贴自己制作或获准使用的公开 GitHub 题库链接。仓库首页和项目 Pages 首页默认读取根目录的 `attune.quiz.json`。[题库格式与命令用法](docs/quiz-sources.md) · [沟通方式示例](docs/attune.quiz.json)
+
+## DSH 0.3 和一键更新
+
+在 DSH 的插件管理里按 npm 包名 `dsh-attune` 安装。0.6.0 起，可以在 **默契小屋 → 默契小本本** 点 **一键更新**，或右键 Windows 桌宠、托盘图标，点 **一键更新 Attune**。想先看版本号，可以点 **检查更新**。
 
 DSH 会从当前宿主配置的包源中选择兼容的较新正式版。需要重启时按提示重启 DSH。使用本地 `.tgz`、目录、Git 安装或旧版宿主时，如果 DSH 无法直接升级，请从插件管理页按 npm 包名安装。
 
@@ -25,6 +33,8 @@ DSH 会从当前宿主配置的包源中选择兼容的较新正式版。需要�
 ## Windows 桌宠
 
 桌宠悬浮在 Windows 桌面，可以拖到顺手的位置。双击回到 DeepSeek Harness，右键可查看余额、默契答题和检查更新。开启气泡闲聊后，它会偶尔说句话。
+
+**查看余额** 跟随 DSH 默认模型使用的 DeepSeek 登录账户或官方 API Key。修复了高精度余额漏显的问题。小于一分钱的正余额显示为 `<¥0.01`，查询失败时会说明原因。
 
 桌宠下方同时显示 DeepSeek Flash 的两档输出价，每百万 tokens 峰时 ¥8、谷时 ¥4，并按北京时间高亮当前时段。**查看余额**使用 DeepSeek Harness 中已登录的 DeepSeek 账户或已配置的官方 API Key。打开默契小屋后，也可以在小本本里显示或隐藏桌宠。[桌宠操作和计价说明](docs/desktop-companion.md)
 
@@ -88,7 +98,7 @@ DSH 会从当前宿主配置的包源中选择兼容的较新正式版。需要�
 在实际运行会话的 DSH 宿主上从 [npm](https://www.npmjs.com/package/dsh-attune) 安装本包，并重启宿主：
 
 ```text
-dsh plugin --profile web add dsh-attune@0.6.0
+dsh plugin --profile web add dsh-attune
 ```
 
 官方 Desktop 使用它自己的插件管理页，或用 Desktop 自带命令安装到 `desktop` profile。DSHA、DSH Go 手机本机引擎安装到其实际使用的 `web` profile；Whaleness 使用电脑宿主上的安装。安装到一个 profile 不会自动启用其他 profile。
@@ -209,4 +219,4 @@ npm test
 npm pack --dry-run
 ```
 
-测试覆盖动态题目校验、完整答题闭环、冲突与强化、重复提交、并发写入、邀请频控、认证 API、动态上下文、文字命令、DSH Go 桥接和 Web/Desktop 地址解析。许可证为 MIT。原项目 [dsh-novel-craft](https://github.com/shiyan688/dsh-novel-craft) 的“简单判断→可编辑规律→轻量上下文”是产品思想来源；本插件代码独立编写。
+测试覆盖动态题目校验、完整答题闭环、冲突与强化、重复提交、并发写入、邀请频控、认证 API、动态上下文、文字命令、DSH Go 桥接和 Web/Desktop 地址解析。代码和原创测试采用 [MIT](LICENSE)。默认桌宠美术及含该形象的截图按 [CC BY-NC-SA 4.0](ASSETS-NOTICE.md) 非商业分发。原项目 [dsh-novel-craft](https://github.com/shiyan688/dsh-novel-craft) 的“简单判断→可编辑规律→轻量上下文”是产品思想来源；本插件代码独立编写。

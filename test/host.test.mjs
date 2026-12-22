@@ -34,6 +34,35 @@ function context(serviceName, service) {
   return { inject: (names, fn) => { if (names[0] === serviceName) fn(owner) } }
 }
 
+test('quiz imports require an explicit same-origin action and never accept answer data', async (t) => {
+  const engine = fakeEngine()
+  let route
+  registerApi(context('connection', { fetch: { register(entry) {
+    if (entry.path === '/api/attune/quiz-source') route = entry
+  } } }), engine)
+  const outbound = t.mock.method(globalThis, 'fetch', async () => Response.json({
+    title: 'Test', questions: [{ text: 'Pick', options: [{ label: 'A', score: 1 }, { label: 'B', score: 0 }] }],
+    results: [{ name: 'Done', max: 1 }],
+  }))
+  const request = (body, headers = { 'x-attune-quiz': '1' }) =>
+    route.fetch(new Request('https://example.test/api/attune/quiz-source', {
+      method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+    }))
+  const body = { url: 'example/quiz' }
+  assert.deepEqual(route.methods, ['POST'])
+  assert.equal((await request(body, {})).status, 403)
+  assert.equal((await request(body, { 'x-attune-quiz': '1', 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await request({ ...body, answers: [] })).status, 400)
+  assert.equal((await request({ url: 'https://elsewhere.example/quiz' })).status, 400)
+  assert.equal(outbound.mock.callCount(), 0)
+  const response = await request(body)
+  assert.equal(response.status, 200)
+  assert.equal((await response.json()).title, 'Test')
+  assert.equal(outbound.mock.callCount(), 1)
+  assert.deepEqual(engine.calls, [])
+  assert.match(await executeAttuneCommand(engine, 'quiz'), /GitHub/)
+})
+
 test('authenticated Connection routes expose a bounded JSON flow on any admitted Host', async () => {
   const engine = fakeEngine()
   const routes = new Map()
