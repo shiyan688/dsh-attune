@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
+import { JSDOM } from 'jsdom'
 
 const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
 
@@ -80,7 +81,7 @@ test('opted-in page checks one nonblocking recommendation on opening', async () 
 
 function mountInteractive({
   initialState, initialTests, generatedTest, openInitially = true, touch = false, selection = null,
-  baseURI = 'https://example.test/ui/', desktop, exportPreview, update, quizSource, localStorage,
+  baseURI = 'https://example.test/ui/', desktop, exportPreview, update, quizSource, localStorage, documentRoot,
 }) {
   let client
   const registered = new Map()
@@ -121,6 +122,7 @@ function mountInteractive({
       baseURI,
       addEventListener: (name, callback) => documentListeners.set(name, callback),
       getSelection: () => selection,
+      querySelectorAll: (selector) => documentRoot.querySelectorAll(selector),
     }, URL, queueMicrotask, AbortController, setTimeout, clearTimeout,
     fetch: async (url, options) => {
       requested.push({ url: String(url), body: options?.body ? JSON.parse(options.body) : null })
@@ -153,15 +155,29 @@ function mountInteractive({
     }
     return null
   }
-  if (openInitially) render(registered.get('sidebar.footer.action')({}), 'entry').props.onClick()
+  const renderEntry = (props = {}) => render(registered.get('sidebar.footer.action')(props), 'entry')
+  if (openInitially) renderEntry().props.onClick()
   const overlay = registered.get('shell.overlay')({})
   const renderWorkbench = () => render(overlay, 'overlay')
   renderWorkbench()
   const unmount = () => {
     for (const hooks of instances.values()) for (const hook of hooks) hook?.cleanup?.()
   }
-  return { renderWorkbench, render, find, requested, documentListeners, unmount }
+  return { renderEntry, renderWorkbench, render, find, requested, documentListeners, unmount }
 }
+
+test('the collapsed DSH sidebar keeps a labelled icon that opens the same workbench', (t) => {
+  const { renderEntry, unmount } = mountInteractive({ initialState: {}, initialTests: [], openInitially: false })
+  t.after(unmount)
+  const compact = renderEntry({ wide: false }).props
+  assert.equal(compact.title, 'entry')
+  assert.equal(compact['aria-label'], 'entry')
+  assert.equal(compact.children[0], '🫧')
+  compact.onClick()
+  const expanded = renderEntry({ wide: true }).props
+  assert.equal(expanded.children[0], 'entry')
+  assert.equal(expanded['aria-expanded'], true)
+})
 
 test('imported quizzes are scored locally, editable and never silently teach a preference', async (t) => {
   const quiz = {
@@ -399,6 +415,101 @@ test('DSH 0.3 grouped selections keep the user prompt but omit reasoning and unr
   await new Promise((resolve) => setImmediate(resolve))
   const context = find(renderWorkbench(), (node) => node.props?.id === 'dsh-attune-excerpt-conversation')
   assert.equal(context.props.value, 'excerptUser 想聊一个点子。\nexcerptAssistant 先做原型。')
+})
+
+function mountSelection(t, markup) {
+  const { window } = new JSDOM(markup)
+  t.after(() => window.close())
+  const { document } = window
+  // jsdom has no visual layout and therefore no innerText.
+  Object.defineProperty(window.HTMLElement.prototype, 'innerText', { get() { return this.textContent } })
+  const selection = window.getSelection()
+  const { renderWorkbench, find, documentListeners, unmount, requested } = mountInteractive({
+    initialState: { rules: [], proposals: [] }, initialTests: [], openInitially: false,
+    touch: true, selection, documentRoot: document,
+  })
+  t.after(unmount)
+  const select = (from, to = from, start = 0, end) => {
+    const range = document.createRange()
+    const last = document.getElementById(to).firstChild
+    range.setStart(document.getElementById(from).firstChild, start)
+    range.setEnd(last, end ?? last.length)
+    selection.removeAllRanges()
+    selection.addRange(range)
+    documentListeners.get('selectionchange')()
+    return find(renderWorkbench(), (node) => node.props?.className === 'at-selection-action')
+  }
+  const preview = async (button) => {
+    button.props.onClick()
+    renderWorkbench()
+    await new Promise((resolve) => setImmediate(resolve))
+    const field = (id) => find(renderWorkbench(), (node) => node.props?.id === id)?.props.value
+    return [field('dsh-attune-excerpt'), field('dsh-attune-excerpt-conversation')]
+  }
+  return { document, select, preview, requested }
+}
+
+test('DSH 0.4 selects only the requested prose across grouped rows of one assistant turn', async (t) => {
+  const { document, select, preview, requested } = mountSelection(t, `
+    <div data-conversation-session="a"><div data-chat-flow>
+      <div data-chat-node-key="u" data-chat-turn="7" data-chat-flow-kind="user"><div data-message-bubble data-text-interaction-source>聊个点子。</div></div>
+      <div data-chat-group-key="g" data-chat-turn="7"><div data-step-process-content data-chat-flow>
+        <div data-chat-node-key="a" data-chat-turn="7" data-chat-flow-kind="assistant-step"><p data-text-interaction-source id="first">开头，先定目标。</p></div>
+        <div data-chat-node-key="b" data-chat-turn="7" data-chat-flow-kind="assistant-step" data-chat-group-part="reasoning"><p data-text-interaction-source>推理过程</p></div>
+        <div data-chat-node-key="tool" data-chat-turn="7" data-chat-flow-kind="tool-call"><p data-text-interaction-source>工具结果</p></div>
+      </div></div>
+      <div data-chat-node-key="c" data-chat-turn="7" data-chat-flow-kind="assistant-step" id="reply"><p data-text-interaction-source><span data-text-interaction-exclude>复制</span><span id="last">再排时间。末尾</span></p></div>
+    </div></div>
+    <div data-conversation-session="b"><div data-chat-flow><div data-chat-node-key="d" data-chat-turn="7" data-chat-flow-kind="assistant-step"><p data-text-interaction-source id="other">别的对话</p></div></div></div>`)
+  assert.equal(select('first', 'other'), null)
+  const reply = document.getElementById('reply')
+  reply.dataset.chatTurn = '8'
+  assert.equal(select('first', 'last'), null)
+  reply.dataset.chatTurn = '7'
+  const tool = document.querySelector('[data-chat-node-key="tool"]')
+  tool.dataset.chatFlowKind = 'steering'
+  assert.equal(select('first', 'last'), null)
+  tool.dataset.chatFlowKind = 'tool-call'
+  const [excerpt, context] = await preview(select('first', 'last', 3, 5))
+  assert.equal(excerpt, '先定目标。\n再排时间。')
+  assert.equal(context, 'excerptUser 聊个点子。\nexcerptAssistant 开头，先定目标。')
+  assert.ok(!requested.some(({ url }) => url.endsWith('/generate')))
+})
+
+test('DSH 0.4 omits inline details between prose sources in the same row and in the context', async (t) => {
+  const { select, preview } = mountSelection(t, `
+    <div data-conversation-session="a"><div data-chat-flow>
+      <div data-chat-node-key="r" data-chat-turn="3" data-chat-flow-kind="assistant-step">
+        <div data-text-interaction-source><span id="first">先聊需求。</span><span data-text-interaction-exclude>复制</span></div>
+        <div data-variant="think" data-text-interaction-source>推理</div>
+        <div data-chat-flow-kind="tool-call" data-chat-node-key="tool"><span data-text-interaction-source>工具内容</span></div>
+        <div data-text-interaction-source><span hidden>折叠内容</span><span id="last">再看方案。</span></div>
+      </div>
+    </div></div>`)
+  assert.deepEqual(await preview(select('first', 'last')), [
+    '先聊需求。\n再看方案。', 'excerptAssistant 先聊需求。 再看方案。',
+  ])
+})
+
+test('DSH 0.4 keeps read-only CodeMirror previews tied to the current right-sidebar session', async (t) => {
+  const { document, select, preview } = mountSelection(t, `
+    <div data-conversation-session="a"><div data-chat-flow><div data-chat-node-key="a" data-chat-flow-kind="user"><p data-text-interaction-source>其他会话</p></div></div></div>
+    <div data-conversation-session="b"><div data-chat-flow><div data-chat-node-key="b" data-chat-flow-kind="user"><p data-text-interaction-source>请看这段代码。</p></div></div></div>
+    <div data-sidebar-right-session="b" id="panel"><div data-textpreview-body>
+      <div data-code-viewer>
+        <div role="textbox" id="search">查找</div>
+        <div class="cm-content" role="textbox" contenteditable="true" id="editor">编辑中</div>
+        <div class="cm-content" role="textbox" contenteditable="false" aria-readonly="true"><span id="code">const answer = 42</span></div>
+      </div>
+      <div role="textbox" class="cm-content" aria-readonly="true" id="unrelated">其他文本框</div>
+    </div></div>`)
+  for (const id of ['search', 'editor', 'unrelated']) assert.equal(select(id), null)
+  const button = select('code')
+  const panel = document.getElementById('panel')
+  panel.dataset.sidebarRightSession = 'a'
+  assert.deepEqual(await preview(button), [undefined, undefined])
+  panel.dataset.sidebarRightSession = 'b'
+  assert.deepEqual(await preview(select('code')), ['const answer = 42', 'excerptUser 请看这段代码。'])
 })
 
 test('switching tests keeps an unresolved candidate visible', async () => {

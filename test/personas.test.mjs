@@ -208,3 +208,34 @@ test('expired fixed opener is omitted across streamed chunks without changing th
   assert.equal(result.filter((chunk) => chunk.type === 'text-delta').map((chunk) => chunk.text).join(''), '先做原型。')
   assert.equal(result.at(-1).block.text, '先做原型。')
 })
+
+test('DSH delta-only replies drop only the first text block’s expired opener', async () => {
+  const reasoning = { type: 'reasoning-delta', index: 0, text: '海盐灯塔\n' }
+  const later = { type: 'text-delta', index: 2, text: '海盐灯塔\n是举例。' }
+  const finish = { type: 'finish', reason: { kind: 'stop' } }
+  const messages = [
+    reasoning,
+    { type: 'text-delta', index: 1, text: '海盐' },
+    { type: 'text-delta', index: 1, text: '灯塔\r' },
+    { type: 'text-delta', index: 1, text: '\n先看依据。' },
+    later,
+    finish,
+  ]
+  assert.deepEqual(await Array.fromAsync(omitRepeatedOpening(messages, '海盐灯塔')), [
+    reasoning, { type: 'text-delta', index: 1, text: '先看依据。' }, later, finish,
+  ])
+})
+
+test('an unrelated delta is forwarded immediately and a final text block can stand alone', async () => {
+  const first = { type: 'text-delta', index: 0, text: '先' }
+  async function* stream() {
+    yield first
+    assert.fail('an unrelated reply should not wait for another chunk')
+  }
+  const reply = omitRepeatedOpening(stream(), '海盐灯塔')
+  assert.equal((await reply.next()).value, first)
+  await reply.return()
+  const end = { type: 'block-end', index: 0, block: { type: 'text', text: '海盐灯塔\n先看依据。' } }
+  const [filtered] = await Array.fromAsync(omitRepeatedOpening([end], '海盐灯塔'))
+  assert.equal(filtered.block.text, '先看依据。')
+})

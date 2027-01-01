@@ -16,13 +16,21 @@ For quizzes you own or have permission to use, paste a public GitHub repository 
 
 The Windows pet follows the default model’s DeepSeek billing route and can now display precise wallet amounts, including balances below one cent.
 
-## DSH 0.3 and one-click updates
+## 0.7.1 · DSH 0.4 support
+
+Select several paragraphs in one reply or a few lines in the read-only code preview, then choose **Make a quiz from this selection**. Review the excerpt and its chat context before generating a question. Switching chats invalidates the old selection. If the sidebar is collapsed, click 🫧 to open Attune.
+
+When you switch from brainstorming to review, Attune also filters out a repeated greeting from the previous persona on models that stream only text deltas.
+
+**Missing Attune after upgrading DSH?** DSH 0.4 skips Attune 0.7.0. Update Attune to 0.7.1 or later in DSH’s plugin manager, or install the newer package in the same profile and restart DSH. Your preferences stay in place. You can skip the uninstall step.
+
+## One-click updates
 
 Install `dsh-attune` from npm in DSH’s plugin manager. From version 0.6.0 onwards, open **Attune → Our preference notebook → Update now** or right-click the Windows pet or tray icon and select **一键更新 Attune**. Use **Check for updates** to see the version first.
 
 DSH selects a newer compatible stable release from its configured registry. Restart DSH if prompted. If the host cannot update a local archive, folder, or Git installation, install by npm package name in the plugin manager.
 
-Selection quizzes can now include the preceding question in grouped DSH 0.3 chats. Quiz generation, persona selection and persona review retry once with the model’s default reasoning settings when a provider rejects the requested effort.
+Quiz generation, persona selection and persona review retry once with the model’s default reasoning settings when a provider rejects the requested effort.
 
 ## Selection quizzes and persona automation
 
@@ -49,7 +57,7 @@ Some quizzes simply ask whether you want the conclusion up front or the reasonin
 
 ## Install
 
-Install [dsh-attune from npm](https://www.npmjs.com/package/dsh-attune) on the host that runs your DSH session, then restart that host. The package targets DSH 0.2.1-rc.1 through 0.3.x. We verified installation, startup and removal on DSH Web 0.3.0-rc.3. For the Web profile, run the following command.
+Install [dsh-attune from npm](https://www.npmjs.com/package/dsh-attune) on the host that runs your DSH session, then restart that host. The package targets DSH 0.2.1-rc.1 through 0.4.x. For the Web profile, run the following command.
 
 ```sh
 dsh plugin --profile web add dsh-attune
@@ -129,7 +137,7 @@ Use `/attune on` to allow occasional quiz recommendations when you open Attune, 
 
 | Client | Attune entry points | Verification |
 | --- | --- | --- |
-| DSH Web | Responsive panel, in-window companion, and slash commands | npm install and removal checked on Windows and Linux with DSH 0.2.2-rc.1. Quiz and preference flow exercised on Linux with the official DeepSeek API. |
+| DSH Web | Responsive panel, selection quizzes, preferences, and slash commands | Installation, quizzes and removal tested on Windows with 0.3.0-rc.5, 0.4.0-alpha.1 through alpha.3, 0.4.0-rc.1 and rc.2, and 0.4.1-alpha.1. Earlier Linux runs verified quizzes and preferences with the official DeepSeek API. |
 | Official DSH Desktop | Attune sidebar, slash commands and a Windows desktop pet | The Windows pet was verified to load in Desktop 0.2.2-rc.5. |
 | DSH Go, local engine | Native panel when the bridge is available, plus Web and slash-command options | Panel schema and a simulated bridge tested. Physical-device testing is pending. |
 | DSH Go, SSH or relay | Slash commands. The Web panel depends on the connection mode. | Protocol reviewed. Physical-device testing is pending. |

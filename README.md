@@ -16,13 +16,21 @@
 
 也可以粘贴自己制作或获准使用的公开 GitHub 题库链接。仓库首页和项目 Pages 首页默认读取根目录的 `attune.quiz.json`。[题库格式与命令用法](docs/quiz-sources.md) · [沟通方式示例](docs/attune.quiz.json)
 
-## DSH 0.3 和一键更新
+## 0.7.1 · 适配 DSH 0.4
+
+现在可以跨段选中同一轮回复的正文，或在右侧只读代码预览里选中几行，点 **根据选段出题**。出题前可以检查选段和当前会话的上下文。切换会话后，旧选段会失效。侧栏折叠时，点 🫧 打开默契小屋。
+
+从聊点子切到评审时，即使模型只逐段返回文字，Attune 也会过滤上一个人格重复的固定开场白。
+
+**升级 DSH 后找不到默契小屋？** DSH 0.4 会跳过 Attune 0.7.0。请在 DSH 的插件管理页将 Attune 更新到 0.7.1 或更高版本，也可以在同一个 profile 直接安装新版并重启。原有偏好会保留，无需先卸载。
+
+## 一键更新
 
 在 DSH 的插件管理里按 npm 包名 `dsh-attune` 安装。0.6.0 起，可以在 **默契小屋 → 默契小本本** 点 **一键更新**，或右键 Windows 桌宠、托盘图标，点 **一键更新 Attune**。想先看版本号，可以点 **检查更新**。
 
 DSH 会从当前宿主配置的包源中选择兼容的较新正式版。需要重启时按提示重启 DSH。使用本地 `.tgz`、目录、Git 安装或旧版宿主时，如果 DSH 无法直接升级，请从插件管理页按 npm 包名安装。
 
-新版适配 DSH 0.3 的分组对话，选段出题时可以找回前面的提问。遇到模型不支持指定推理强度时，出题、人格选择和整理会用模型默认设置重试一次。
+遇到模型不支持指定推理强度时，出题、人格选择和整理会用模型默认设置重试一次。
 
 ## 选段出题和人格自动管理
 
@@ -93,7 +101,7 @@ DSH 会从当前宿主配置的包源中选择兼容的较新正式版。需要�
 
 ## 安装
 
-支持 DSH 0.2.1-rc.1 至 0.3.x，已在 DSH Web 0.3.0-rc.3 验证安装、加载和卸载。Windows 桌宠组件随 npm 包分发。生成小测试会调用你在 DSH 中配置的默认模型，产生相应模型用量。可在插件配置中设置 `generatorProvider` 和 `generatorModel`。
+支持 DSH 0.2.1-rc.1 至 0.4.x。Windows 桌宠组件随 npm 包分发。生成小测试会调用你在 DSH 中配置的默认模型，产生相应模型用量。可在插件配置中设置 `generatorProvider` 和 `generatorModel`。
 
 在实际运行会话的 DSH 宿主上从 [npm](https://www.npmjs.com/package/dsh-attune) 安装本包，并重启宿主：
 
@@ -111,7 +119,7 @@ dsh plugin --profile web add dsh-attune
 dsh plugin --profile web remove dsh-attune
 ```
 
-操作后重启该宿主。`dsh plugin` 会将命令交给 pnpm；普通 CLI 需要 pnpm 在 PATH 中。其他 profile 需将 `web` 换成实际名称。Windows 上已在 DSH 0.2.2-rc.1 的隔离 Web profile 验证安装与卸载。
+操作后重启该宿主。`dsh plugin` 会将命令交给 pnpm。普通 CLI 需要 pnpm 在 PATH 中。其他 profile 需将 `web` 换成实际名称。
 
 官方 Desktop 可使用应用中的插件管理页移除。使用命令行时，先启动一次 Desktop 以初始化 profile，再完全退出。使用 Desktop 随附的 `dsh` 运行 `dsh plugin --profile desktop remove dsh-attune` 后重新打开。详见 [DSH 官方 CLI](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/cli/reference/README.md) 和 [Desktop 文档](https://github.com/deepseek-ai/deepseek-harness/blob/master/apps/desktop/README.md)。
 
@@ -188,7 +196,8 @@ DSH Go 原生面板支持表单时，可以粘贴选段和补充后出一题。�
 
 | 入口 | 首版能力 | 验收状态 |
 |---|---|---|
-| DSH Web、官方 Desktop | 响应式卡片、规则管理、文字命令、上下文偏好，Windows Desktop 支持系统桌宠 | Windows 和 Linux 已验证 Web 安装与卸载。Linux 已使用 DeepSeek 官方 API 验证出题和偏好流程。Windows Desktop 0.2.2-rc.5 已验证桌宠加载。 |
+| DSH Web | 响应式卡片、规则管理、文字命令、上下文偏好 | Windows 隔离环境已验证安装、答题和卸载，覆盖 0.3.0-rc.5、0.4.0-alpha.1 至 alpha.3、0.4.0-rc.1 和 rc.2、0.4.1-alpha.1。此前在 Linux 使用 DeepSeek 官方 API 验证过出题和偏好流程。 |
+| 官方 DSH Desktop | 侧栏、文字命令，Windows 支持系统桌宠 | Windows Desktop 0.2.2-rc.5 已验证桌宠加载。 |
 | DSH Go 手机本机 | 原生面板答题、确认、拒绝；文字命令纠正与删除；也可用 Web 界面 | 对照 DSH Go JSON Schema 和模拟桥接测试；真机待验 |
 | DSH Go SSH、中转 | 文字命令；网页岛仅在接入模式允许时使用 | 协议分析通过；真机待验 |
 | DSHA | 使用内置 DSH 的 Web 插件和文字命令 | 真机待验 |
